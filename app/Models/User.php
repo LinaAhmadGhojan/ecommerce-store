@@ -69,6 +69,36 @@ class User extends Authenticatable
         return $this->role?->name === 'admin';
     }
 
+    /** هل دور المستخدم من أدوار لوحة الإدارة الجديدة (admin, staff, accountant)؟ */
+    public function isPanelUser(): bool
+    {
+        $role = $this->role?->name;
+
+        return $role !== null && array_key_exists($role, config('panel.roles', []));
+    }
+
+    /**
+     * صلاحيات اللوحة لهذا المستخدم بعد فكّ '*'.
+     *
+     * @return list<string>
+     */
+    public function panelPermissions(): array
+    {
+        if (! $this->isPanelUser()) {
+            return [];
+        }
+
+        $granted = config('panel.roles.'.$this->role->name, []);
+        $all = array_keys(config('panel.permissions', []));
+
+        return in_array('*', $granted, true) ? $all : array_values(array_intersect($all, $granted));
+    }
+
+    public function hasPanelPermission(string $permission): bool
+    {
+        return $this->is_active && in_array($permission, $this->panelPermissions(), true);
+    }
+
     public function cartItems()
     {
         return $this->hasMany(CartItem::class);

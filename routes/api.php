@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\VendorController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\V1\Admin\AuthController as V1AdminAuthController;
 use App\Http\Controllers\Api\V1\AttributeController as V1AttributeController;
 use App\Http\Controllers\Api\V1\BrandController as V1BrandController;
 use App\Http\Controllers\Api\V1\CatalogController as V1CatalogController;
@@ -94,9 +95,12 @@ Route::get('/products/{product}', [ProductController::class, 'show']);
 Route::get('/categories', [CategoryController::class, 'index']);
 Route::get('/categories/{category}', [CategoryController::class, 'show']);
 Route::get('/vendors/{vendor}', [VendorController::class, 'show']);
-Route::get('/users', [UserController::class, 'index']);
-Route::post('/users', [UserController::class, 'store']);
-Route::put('/users/{user}', [UserController::class, 'update']);
+// إدارة المستخدمين: كانت مفتوحة للجميع بلا دخول — صارت لمستخدمي اللوحة بصلاحية الزبائن فقط
+Route::middleware(['auth:sanctum', 'panel', 'can:customers.manage'])->group(function () {
+    Route::get('/users', [UserController::class, 'index']);
+    Route::post('/users', [UserController::class, 'store']);
+    Route::put('/users/{user}', [UserController::class, 'update']);
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -201,5 +205,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('/purchase-requests/{purchaseRequest}/approve', [V1PurchaseRequestController::class, 'approve']);
         Route::post('/purchase-requests/{purchaseRequest}/reject', [V1PurchaseRequestController::class, 'reject']);
         Route::post('/purchase-requests/{purchaseRequest}/payment', [V1PurchaseRequestController::class, 'submitPayment']);
+    });
+
+    /*
+    | لوحة الإدارة الجديدة (wasla-admin) — /api/v1/admin/*
+    | الدخول بتوكن خاص باللوحة، وكل مسار بعده يحتاج صلاحية من config/panel.php
+    */
+    Route::prefix('admin')->name('admin.')->group(function () {
+        Route::post('/login', [V1AdminAuthController::class, 'login'])
+            ->middleware('throttle:5,1')->name('login');
+
+        Route::middleware(['auth:sanctum', 'panel'])->group(function () {
+            Route::get('/me', [V1AdminAuthController::class, 'me'])->name('me');
+            Route::post('/logout', [V1AdminAuthController::class, 'logout'])->name('logout');
+        });
     });
 });

@@ -5,10 +5,12 @@ namespace App\Providers;
 use App\Models\Address;
 use App\Models\Order;
 use App\Models\PurchaseRequest;
+use App\Models\User;
 use App\Policies\AddressPolicy;
 use App\Policies\OrderPolicy;
 use App\Policies\PurchaseRequestPolicy;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
+use Illuminate\Support\Facades\Gate;
 
 class AuthServiceProvider extends ServiceProvider
 {
@@ -29,5 +31,11 @@ class AuthServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->registerPolicies();
+
+        // كل صلاحية في config/panel.php تصبح Gate:
+        // $user->can('baskets.manage') أو ->middleware('can:baskets.manage')
+        foreach (array_keys(config('panel.permissions', [])) as $permission) {
+            Gate::define($permission, fn (User $user) => $user->hasPanelPermission($permission));
+        }
     }
 }
