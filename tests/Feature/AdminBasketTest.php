@@ -288,7 +288,9 @@ class AdminBasketTest extends TestCase
 
         // كل زبونة وصلها إشعار فيه الباقي
         $this->assertSame(1, $sara->notifications()->count());
-        $this->assertStringContainsString('2,925', $sara->notifications()->first()->data['body']);
+        $body = $sara->notifications()->first()->data['body'];
+        $this->assertStringContainsString('2,925', $body);
+        $this->assertMatchesRegularExpression('/\d+–\d+ (كانون|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين)/u', $body);
         $this->assertSame(PurchaseRequest::STATUS_PURCHASED, PurchaseRequest::where('customer_id', $reem->id)->value('status'));
 
         // بعد التسكير: لا إضافة ولا تعديل كراتين
@@ -343,7 +345,10 @@ class AdminBasketTest extends TestCase
         $this->api('POST', "/$id/eta", ['eta_from' => today()->addDays(20)->toDateString(), 'eta_to' => today()->addDays(22)->toDateString(), 'note' => 'تأخير الجمارك'])
             ->assertOk()->assertJsonPath('basket.eta_note', 'تأخير الجمارك');
 
-        $this->assertStringContainsString('تأخير الجمارك', $sara->notifications()->latest()->first()->data['body']);
+        $bodies = $sara->notifications()->get()->pluck('data.body')->implode(' | ');
+        $this->assertStringContainsString('تأخير الجمارك', $bodies);
+        $this->assertStringContainsString('كانون', $bodies, 'التاريخ بأسماء الأشهر الشامية');
+        $this->assertStringNotContainsString('December', $bodies);
     }
 
     // ── البحث والصلاحيات ──────────────────────────────

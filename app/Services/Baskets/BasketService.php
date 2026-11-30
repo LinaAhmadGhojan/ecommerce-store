@@ -42,7 +42,7 @@ class BasketService
 
         $basket = ProcurementBatch::create([
             'reference' => ProcurementBatch::nextReference(),
-            'title' => $data['title'] ?? ('سلة '.$starts->translatedFormat('j F')),
+            'title' => $data['title'] ?? ('سلة '.$starts->day.' '.self::MONTHS[$starts->month]),
             'status' => ProcurementBatch::STATUS_OPEN,
             'starts_at' => $starts,
             'ends_at' => $ends,
@@ -312,6 +312,22 @@ class BasketService
 
     // ── مساعدات ───────────────────────────────────────
 
+    /** أسماء الأشهر الشامية كما تقرؤها الزبونة: «19–21 كانون الأول» */
+    private const MONTHS = [1 => 'كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
+
+    public static function arabicRange(Carbon $from, Carbon $to): string
+    {
+        $day = fn (Carbon $d) => $d->day.' '.self::MONTHS[$d->month];
+
+        if ($from->isSameDay($to)) {
+            return $day($from);
+        }
+
+        return $from->month === $to->month && $from->year === $to->year
+            ? $from->day.'–'.$day($to)
+            : $day($from).' – '.$day($to);
+    }
+
     public function recalculate(ProcurementBatch $basket): ProcurementBatch
     {
         $basket->unsetRelation('purchaseRequests');
@@ -334,7 +350,7 @@ class BasketService
     {
         $basket->refresh();
         $eta = $basket->eta_from && $basket->eta_to
-            ? $basket->eta_from->translatedFormat('j').'–'.$basket->eta_to->translatedFormat('j F')
+            ? self::arabicRange($basket->eta_from, $basket->eta_to)
             : 'سنبلغك قريباً';
 
         $count = 0;
