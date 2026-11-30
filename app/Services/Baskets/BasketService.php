@@ -129,7 +129,7 @@ class BasketService
             $data['image_path'] = $this->storeImage($basket, $data['image']);
         }
 
-        $item->fill(array_intersect_key($data, array_flip(['product_name', 'price_aed', 'quantity', 'size', 'color', 'kind', 'image_path'])));
+        $item->fill(array_intersect_key($data, array_flip(['product_name', 'price_syp', 'price_aed', 'quantity', 'size', 'color', 'kind', 'image_path'])));
         $item->save();
         $this->recalculate($basket);
 
@@ -388,7 +388,8 @@ class BasketService
             'color' => $item['color'] ?? null,
             'kind' => $item['kind'] ?? PurchaseRequestItem::KIND_PRODUCT,
             'quantity' => max(1, (int) ($item['quantity'] ?? 1)),
-            'price_aed' => $item['price_aed'],
+            'price_syp' => $item['price_syp'] ?? null,
+            'price_aed' => $item['price_aed'] ?? null,
             'external_product_id' => $item['external_product_id'] ?? null,
         ]);
     }

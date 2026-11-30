@@ -21,7 +21,8 @@ class BasketController extends Controller
 {
     private const ITEM_RULES = [
         'product_name' => ['nullable', 'string', 'max:255'],
-        'price_aed' => ['required', 'numeric', 'min:0', 'max:100000'],
+        'price_syp' => ['required', 'numeric', 'min:0', 'max:1000000000'], // سعر الزبونة بالليرة — الأساس
+        'price_aed' => ['nullable', 'numeric', 'min:0', 'max:100000'],      // تكلفة شي إن — اختياري
         'quantity' => ['nullable', 'integer', 'min:1', 'max:500'],
         'size' => ['nullable', 'string', 'max:40'],
         'color' => ['nullable', 'string', 'max:40'],
@@ -30,8 +31,8 @@ class BasketController extends Controller
     ];
 
     private const MESSAGES = [
-        'price_aed.required' => 'أدخلي سعر القطعة بالدرهم.',
-        'items.*.price_aed.required' => 'أدخلي سعر كل قطعة بالدرهم.',
+        'price_syp.required' => 'أدخلي سعر القطعة بالليرة.',
+        'items.*.price_syp.required' => 'أدخلي سعر كل قطعة بالليرة.',
         'items.required' => 'أضيفي قطعة واحدة على الأقل.',
         'image' => 'الملف يجب أن يكون صورة.',
         'items.*.image.image' => 'الملف يجب أن يكون صورة.',
@@ -296,7 +297,8 @@ class BasketController extends Controller
                         'color' => $i->color,
                         'kind' => $i->kind,
                         'quantity' => $i->quantity,
-                        'price_aed' => (float) $i->price_aed,
+                        'price_syp' => $i->price_syp !== null ? (int) round((float) $i->price_syp) : null,
+                        'price_aed' => $i->price_aed !== null ? (float) $i->price_aed : null,
                         'sort_status' => $i->sort_status,
                     ] + ($c['lines'][$i->id] ?? []))->values(),
                     'payments' => $pr->payments->sortByDesc('id')->map(fn ($p) => [

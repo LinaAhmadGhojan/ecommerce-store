@@ -25,6 +25,7 @@ class PurchaseRequestItem extends Model
         'color',
         'kind',
         'price_aed',
+        'price_syp',
         'shipping_share_aed',
         'sort_status',
     ];
@@ -33,6 +34,7 @@ class PurchaseRequestItem extends Model
         'variant_data' => 'array',
         'quantity' => 'integer',
         'price_aed' => 'float',
+        'price_syp' => 'float',
         'shipping_share_aed' => 'float',
         'final_price' => 'float',
         'final_price_syp' => 'float',
