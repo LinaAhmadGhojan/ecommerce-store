@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\VendorController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\V1\Admin\AuthController as V1AdminAuthController;
+use App\Http\Controllers\Api\V1\Admin\OverviewController as V1AdminOverviewController;
 use App\Http\Controllers\Api\V1\AttributeController as V1AttributeController;
 use App\Http\Controllers\Api\V1\BrandController as V1BrandController;
 use App\Http\Controllers\Api\V1\CatalogController as V1CatalogController;
@@ -218,6 +219,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::middleware(['auth:sanctum', 'panel'])->group(function () {
             Route::get('/me', [V1AdminAuthController::class, 'me'])->name('me');
             Route::post('/logout', [V1AdminAuthController::class, 'logout'])->name('logout');
+            Route::get('/overview', V1AdminOverviewController::class)
+                ->middleware('can:dashboard.view')->name('overview');
         });
     });
 });
