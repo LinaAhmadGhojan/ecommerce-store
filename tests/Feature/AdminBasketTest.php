@@ -1,0 +1,376 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ExchangeRate;
+use App\Models\ProcurementBatch;
+use App\Models\PurchaseRequest;
+use App\Models\PurchaseRequestItem;
+use App\Models\Role;
+use App\Models\User;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/**
+ * D4 — السلال: الحسابات، الزبائن والقطع، الدفعات، التسكير، المراحل والموعد.
+ */
+class AdminBasketTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $token;
+
+    private User $staff;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(RoleSeeder::class);
+        Storage::fake('public');
+
+        // سعر الصرف 40 ل.س للدرهم، رسم القطعة 75 والإكسسوار 50
+        ExchangeRate::create(['from_currency' => 'AED', 'to_currency' => 'SYP', 'rate' => 40, 'product_fee_aed' => 75, 'accessory_fee_aed' => 50, 'is_current' => true]);
+
+        $this->staff = $this->user('staff', 'موظفة السلال');
+        $this->token = $this->staff->createToken(config('panel.token_name'), [config('panel.token_ability')], now()->addHour())->plainTextToken;
+    }
+
+    private function user(string $role, string $name, ?string $phone = null): User
+    {
+        return User::create([
+            'name' => $name,
+            'email' => uniqid($role).'@wasla.test',
+            'phone' => $phone,
+            'password' => Hash::make('secret-pass'),
+            'role_id' => Role::where('name', $role)->value('id'),
+            'is_active' => true,
+        ]);
+    }
+
+    private function api(string $method, string $uri, array $data = [])
+    {
+        return $this->withToken($this->token)->json($method, '/api/v1/admin/baskets'.$uri, $data);
+    }
+
+    private function newBasket(): int
+    {
+        return $this->api('POST', '', ['title' => 'سلة كانون', 'starts_at' => today()->toDateString(), 'ends_at' => today()->addDays(7)->toDateString()])
+            ->assertCreated()->json('basket.id');
+    }
+
+    /** سلة المثال: زبونتان، 4 قطع، كرتونان. */
+    private function exampleBasket(): array
+    {
+        $id = $this->newBasket();
+        $sara = $this->user('customer', 'سارة', '0933000001');
+        $reem = $this->user('customer', 'ريم', '0933000002');
+
+        $this->api('POST', "/$id/customers", ['customer_id' => $sara->id, 'items' => [
+            ['product_name' => 'فستان', 'price_aed' => 50, 'quantity' => 1],
+            ['product_name' => 'حلق', 'price_aed' => 10, 'quantity' => 1, 'kind' => 'accessory'],
+        ]])->assertCreated();
+        $this->api('POST', "/$id/customers", ['customer_id' => $reem->id, 'items' => [
+            ['product_name' => 'بلوزة', 'price_aed' => 20, 'quantity' => 2],
+        ]])->assertCreated();
+
+        $this->api('PATCH', "/$id", ['cartons_count' => 2, 'carton_fee_aed' => 10])->assertOk();
+
+        return [$id, $sara, $reem];
+    }
+
+    // ── الحسابات ─────────────────────────────────────
+
+    public function test_new_basket_fixes_rate_and_fees_from_settings(): void
+    {
+        $id = $this->newBasket();
+
+        $this->api('GET', "/$id")->assertOk()
+            ->assertJsonPath('basket.is_open', true)
+            ->assertJsonPath('basket.exchange_rate', 40)
+            ->assertJsonPath('basket.product_fee_syp', 75)
+            ->assertJsonPath('summary.pieces', 0);
+
+        // تغيير سعر الصرف لاحقاً في الإعدادات لا يغيّر سعر السلة المفتوحة
+        ExchangeRate::query()->update(['is_current' => false]);
+        ExchangeRate::create(['from_currency' => 'AED', 'to_currency' => 'SYP', 'rate' => 99, 'product_fee_aed' => 75, 'accessory_fee_aed' => 50, 'is_current' => true]);
+        $this->api('GET', "/$id")->assertJsonPath('basket.exchange_rate', 40);
+    }
+
+    public function test_all_numbers_are_calculated(): void
+    {
+        [$id, $sara, $reem] = $this->exampleBasket();
+
+        // قطع: 4 · بضاعة: 50+10+40 = 100 د · شحن: 2×10 = 20 د · نصيب القطعة 5 د
+        // سارة: فستان (50+5)×40+75 = 2,275 · حلق (10+5)×40+50 = 650 → 2,925
+        // ريم: بلوزة (20+5)×40+75 = 1,075 × 2 = 2,150
+        $res = $this->api('GET', "/$id")->assertOk()
+            ->assertJsonPath('summary.customers', 2)
+            ->assertJsonPath('summary.pieces', 4)
+            ->assertJsonPath('summary.goods_aed', 100)
+            ->assertJsonPath('summary.shipping_aed', 20)
+            ->assertJsonPath('summary.shipping_share_aed', 5)
+            ->assertJsonPath('summary.total_aed', 120)
+            ->assertJsonPath('summary.cost_syp', 4800)
+            ->assertJsonPath('summary.due_syp', 5075)
+            ->assertJsonPath('summary.margin_syp', 275)
+            ->assertJsonPath('summary.balance_syp', 5075)
+            ->assertJsonPath('summary.customers_without_deposit', 2);
+
+        $byName = collect($res->json('customers'))->keyBy('customer.name');
+        $this->assertSame(2925, $byName['سارة']['due_syp']);
+        $this->assertSame(2150, $byName['ريم']['due_syp']);
+
+        // الأرقام مكتوبة في الطلب أيضاً (تراها الرئيسية وتطبيق الزبونة)
+        $this->assertEquals(2925, PurchaseRequest::where('customer_id', $sara->id)->value('final_price_syp'));
+    }
+
+    public function test_cartons_change_moves_every_customer_amount(): void
+    {
+        [$id] = $this->exampleBasket();
+
+        $this->api('PATCH', "/$id", ['cartons_count' => 4])->assertOk()
+            ->assertJsonPath('summary.shipping_aed', 40)
+            ->assertJsonPath('summary.shipping_share_aed', 10)
+            ->assertJsonPath('summary.due_syp', 5875); // +5 د × 4 قطع × 40
+    }
+
+    public function test_carton_suggestion_is_shown_but_not_applied(): void
+    {
+        $id = $this->newBasket();
+        $c = $this->user('customer', 'هبة');
+        $this->api('POST', "/$id/customers", ['customer_id' => $c->id, 'items' => [['price_aed' => 5, 'quantity' => 180]]]);
+
+        $this->api('GET', "/$id")
+            ->assertJsonPath('summary.suggested_cartons', ['min' => 2, 'max' => 3])
+            ->assertJsonPath('summary.cartons_count', null)
+            ->assertJsonPath('summary.shipping_aed', 0);
+    }
+
+    // ── الزبائن والقطع ────────────────────────────────
+
+    public function test_adding_same_customer_twice_appends_to_her_order(): void
+    {
+        [$id, $sara] = $this->exampleBasket();
+
+        $this->api('POST', "/$id/customers", ['customer_id' => $sara->id, 'items' => [['price_aed' => 30]]])->assertCreated()
+            ->assertJsonPath('summary.customers', 2)
+            ->assertJsonPath('summary.pieces', 5);
+    }
+
+    public function test_quick_customer_by_name_and_phone_with_photo(): void
+    {
+        $id = $this->newBasket();
+
+        $res = $this->withToken($this->token)->post("/api/v1/admin/baskets/$id/customers", [
+            'name' => 'لمى',
+            'phone' => '0944-123-456',
+            'items' => [['price_aed' => 25, 'size' => 'M', 'image' => UploadedFile::fake()->image('dress.jpg')]],
+        ], ['Accept' => 'application/json'])->assertCreated();
+
+        $customer = User::where('phone', '0944123456')->firstOrFail();
+        $this->assertSame('customer', $customer->role->name);
+        $this->assertStringEndsWith('@guest.wasla.invalid', $customer->email);
+
+        $item = PurchaseRequestItem::firstOrFail();
+        Storage::disk('public')->assertExists($item->image_path);
+        $this->assertNotNull($res->json('customers.0.items.0.image_url'));
+
+        // نفس الهاتف مرة ثانية ← نفس الزبونة
+        $this->withToken($this->token)->postJson("/api/v1/admin/baskets/$id/customers", ['name' => 'لمى', 'phone' => '0944123456', 'items' => [['price_aed' => 5]]]);
+        $this->assertSame(1, User::where('phone', '0944123456')->count());
+    }
+
+    public function test_item_validation_messages_are_arabic(): void
+    {
+        $id = $this->newBasket();
+        $c = $this->user('customer', 'نور');
+
+        $this->api('POST', "/$id/customers", ['customer_id' => $c->id, 'items' => [['quantity' => 1]]])
+            ->assertStatus(422)
+            ->assertJsonPath('errors', fn ($e) => str_contains(json_encode($e, JSON_UNESCAPED_UNICODE), 'بالدرهم'));
+    }
+
+    public function test_edit_and_remove_item(): void
+    {
+        [$id] = $this->exampleBasket();
+        $item = PurchaseRequestItem::where('product_name', 'بلوزة')->firstOrFail();
+
+        $this->api('POST', "/$id/items/{$item->id}", ['quantity' => 1])->assertOk()->assertJsonPath('summary.pieces', 3);
+        $this->api('DELETE', "/$id/items/{$item->id}")->assertOk()->assertJsonPath('summary.pieces', 2);
+    }
+
+    public function test_customer_with_payment_cannot_be_removed(): void
+    {
+        [$id, $sara] = $this->exampleBasket();
+        $pr = PurchaseRequest::where('customer_id', $sara->id)->firstOrFail();
+
+        $this->api('POST', "/$id/customers/{$pr->id}/payments", ['amount_syp' => 1000, 'method' => 'cash'])->assertCreated();
+        $this->api('DELETE', "/$id/customers/{$pr->id}")->assertStatus(422);
+        $this->assertNotNull($pr->fresh());
+    }
+
+    public function test_customer_without_payment_can_be_removed(): void
+    {
+        [$id, , $reem] = $this->exampleBasket();
+        $pr = PurchaseRequest::where('customer_id', $reem->id)->firstOrFail();
+
+        $this->api('DELETE', "/$id/customers/{$pr->id}")->assertOk()->assertJsonPath('summary.customers', 1);
+    }
+
+    public function test_customer_from_another_basket_is_rejected(): void
+    {
+        [$id, $sara] = $this->exampleBasket();
+        $other = $this->newBasket();
+        $pr = PurchaseRequest::where('customer_id', $sara->id)->firstOrFail();
+
+        $this->api('POST', "/$other/customers/{$pr->id}/payments", ['amount_syp' => 100, 'method' => 'cash'])->assertNotFound();
+    }
+
+    // ── الدفعات ──────────────────────────────────────
+
+    public function test_payments_reduce_balance_and_never_go_negative(): void
+    {
+        [$id, $sara, $reem] = $this->exampleBasket();
+        $saraPr = PurchaseRequest::where('customer_id', $sara->id)->firstOrFail();
+        $reemPr = PurchaseRequest::where('customer_id', $reem->id)->firstOrFail();
+
+        $this->api('POST', "/$id/customers/{$saraPr->id}/payments", ['amount_syp' => 1000, 'method' => 'sham_cash'])->assertCreated();
+        $this->api('POST', "/$id/customers/{$reemPr->id}/payments", ['amount_syp' => 9000, 'method' => 'cash'])->assertCreated()
+            ->assertJsonPath('summary.paid_syp', 10000)
+            ->assertJsonPath('summary.balance_syp', 1925)   // سارة 2,925−1,000، وريم دفعت زيادة ← 0
+            ->assertJsonPath('summary.customers_without_deposit', 0);
+    }
+
+    public function test_payment_method_must_be_cash_or_sham_cash(): void
+    {
+        [$id, $sara] = $this->exampleBasket();
+        $pr = PurchaseRequest::where('customer_id', $sara->id)->firstOrFail();
+
+        $this->api('POST', "/$id/customers/{$pr->id}/payments", ['amount_syp' => 500, 'method' => 'alharam'])->assertStatus(422);
+    }
+
+    // ── التسكير ───────────────────────────────────────
+
+    public function test_empty_basket_cannot_be_closed(): void
+    {
+        $id = $this->newBasket();
+
+        $this->api('POST', "/$id/close")->assertStatus(422)->assertJsonPath('errors.basket.0', fn ($m) => str_contains($m, 'فارغة'));
+    }
+
+    public function test_basket_without_cartons_cannot_be_closed(): void
+    {
+        $id = $this->newBasket();
+        $c = $this->user('customer', 'دانة');
+        $this->api('POST', "/$id/customers", ['customer_id' => $c->id, 'items' => [['price_aed' => 10]]]);
+
+        $this->api('POST', "/$id/close")->assertStatus(422)->assertJsonValidationErrors('cartons_count');
+    }
+
+    public function test_closing_locks_basket_notifies_customers_and_opens_next(): void
+    {
+        [$id, $sara, $reem] = $this->exampleBasket();
+
+        $res = $this->api('POST', "/$id/close")->assertOk()
+            ->assertJsonPath('basket.is_open', false)
+            ->assertJsonPath('basket.stage', 'ordered')
+            ->assertJsonPath('events.0.notified', 2);
+
+        $this->assertNotNull($res->json('basket.eta_from'));
+
+        // سلة جديدة فُتحت تلقائياً
+        $next = ProcurementBatch::findOrFail($res->json('next_basket_id'));
+        $this->assertTrue($next->isOpen());
+
+        // كل زبونة وصلها إشعار فيه الباقي
+        $this->assertSame(1, $sara->notifications()->count());
+        $this->assertStringContainsString('2,925', $sara->notifications()->first()->data['body']);
+        $this->assertSame(PurchaseRequest::STATUS_PURCHASED, PurchaseRequest::where('customer_id', $reem->id)->value('status'));
+
+        // بعد التسكير: لا إضافة ولا تعديل كراتين
+        $this->api('POST', "/$id/customers", ['customer_id' => $sara->id, 'items' => [['price_aed' => 1]]])->assertStatus(422);
+        $this->api('PATCH', "/$id", ['cartons_count' => 9])->assertStatus(422);
+        $this->api('POST', "/$id/close")->assertStatus(422);
+    }
+
+    public function test_payment_can_still_be_recorded_after_closing(): void
+    {
+        [$id, $sara] = $this->exampleBasket();
+        $this->api('POST', "/$id/close")->assertOk();
+        $pr = PurchaseRequest::where('customer_id', $sara->id)->firstOrFail();
+
+        $this->api('POST', "/$id/customers/{$pr->id}/payments", ['amount_syp' => 2925, 'method' => 'cash'])->assertCreated();
+        $this->assertSame(0, collect($this->api('GET', "/$id")->json('customers'))->firstWhere('id', $pr->id)['balance_syp']);
+    }
+
+    // ── المراحل والموعد ───────────────────────────────
+
+    public function test_stage_update_moves_eta_and_notifies(): void
+    {
+        [$id, $sara] = $this->exampleBasket();
+        $this->api('POST', "/$id/close")->assertOk();
+        $etaAtOrder = $this->api('GET', "/$id")->json('basket.eta_from');
+
+        $res = $this->api('POST', "/$id/stages", ['stage' => 'arrived_syria'])->assertOk()
+            ->assertJsonPath('basket.stage', 'arrived_syria')
+            ->assertJsonPath('basket.stage_label', 'وصلت سوريا');
+
+        // وصلت سوريا اليوم ← الباقي: 1 + 2 + 2 = 5 أيام
+        $this->assertSame(today()->addDays(5)->toDateString(), $res->json('basket.eta_from'));
+        $this->assertNotSame($etaAtOrder, $res->json('basket.eta_from'));
+        $this->assertSame(2, $sara->notifications()->count());
+    }
+
+    public function test_stage_cannot_be_set_on_open_basket(): void
+    {
+        $id = $this->newBasket();
+
+        $this->api('POST', "/$id/stages", ['stage' => 'left_uae'])->assertStatus(422);
+    }
+
+    public function test_manual_eta_requires_reason_and_notifies(): void
+    {
+        [$id, $sara] = $this->exampleBasket();
+        $this->api('POST', "/$id/close")->assertOk();
+
+        $this->api('POST', "/$id/eta", ['eta_from' => today()->addDays(20)->toDateString(), 'eta_to' => today()->addDays(22)->toDateString()])
+            ->assertStatus(422)->assertJsonValidationErrors('note');
+
+        $this->api('POST', "/$id/eta", ['eta_from' => today()->addDays(20)->toDateString(), 'eta_to' => today()->addDays(22)->toDateString(), 'note' => 'تأخير الجمارك'])
+            ->assertOk()->assertJsonPath('basket.eta_note', 'تأخير الجمارك');
+
+        $this->assertStringContainsString('تأخير الجمارك', $sara->notifications()->latest()->first()->data['body']);
+    }
+
+    // ── البحث والصلاحيات ──────────────────────────────
+
+    public function test_customer_search_by_name_or_phone(): void
+    {
+        $this->user('customer', 'سارة محمد', '0933111222');
+        $this->user('staff', 'سارة الموظفة');
+
+        $this->api('GET', '/customers/search?q=سارة')->assertOk()->assertJsonCount(1, 'data');
+        $this->api('GET', '/customers/search?q=111222')->assertOk()->assertJsonPath('data.0.name', 'سارة محمد');
+    }
+
+    public function test_list_shows_open_baskets_with_totals(): void
+    {
+        [$id] = $this->exampleBasket();
+
+        $this->api('GET', '?status=open')->assertOk()
+            ->assertJsonPath('data.0.id', $id)
+            ->assertJsonPath('data.0.summary.due_syp', 5075);
+    }
+
+    public function test_accountant_cannot_manage_baskets(): void
+    {
+        $acc = $this->user('accountant', 'محاسبة');
+        $token = $acc->createToken(config('panel.token_name'), [config('panel.token_ability')], now()->addHour())->plainTextToken;
+
+        $this->withToken($token)->getJson('/api/v1/admin/baskets')->assertStatus(403);
+    }
+}

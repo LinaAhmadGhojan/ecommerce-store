@@ -94,7 +94,8 @@ class OverviewService
                 ->whereHas('order', fn (Builder $q) => $q->where('status', '!=', 'cancelled'))->count();
         $newStore = Order::where('status', 'pending')->count();
         $newExpress = ExpressErrandRequest::where('status', ExpressErrandRequest::STATUS_PENDING)->count();
-        $basketsToClose = ProcurementBatch::where('status', ProcurementBatch::STATUS_SHIPPED)->count();
+        $basketsOverdue = ProcurementBatch::where('status', ProcurementBatch::STATUS_OPEN)
+            ->whereNotNull('ends_at')->whereDate('ends_at', '<', $now->toDateString())->count();
 
         return [
             'stats' => [
@@ -115,7 +116,7 @@ class OverviewService
                 ['key' => 'new_express', 'label' => 'طلبات إكسبرس جديدة', 'count' => $newExpress, 'href' => '/orders?type=express&status=pending', 'permission' => 'express.manage'],
                 ['key' => 'late', 'label' => 'طلبات متأخرة', 'count' => $late['store'] + $late['links'], 'href' => '/orders?late=1', 'permission' => 'orders.manage'],
                 ['key' => 'late_express', 'label' => 'إكسبرس متأخر', 'count' => $late['express'], 'href' => '/orders?type=express&late=1', 'permission' => 'express.manage'],
-                ['key' => 'baskets_shipped', 'label' => 'سلال بالشحن تنتظر الوصول والإغلاق', 'count' => $basketsToClose, 'href' => '/baskets?status=shipped', 'permission' => 'baskets.manage'],
+                ['key' => 'baskets_overdue', 'label' => 'سلال انتهى موعدها ولم تُسكَّر', 'count' => $basketsOverdue, 'href' => '/baskets?status=open', 'permission' => 'baskets.manage'],
             ],
             'recent' => $this->recent(8),
             'generated_at' => $now->toIso8601String(),

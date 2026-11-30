@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ProcurementBatch extends Model
@@ -26,7 +27,7 @@ class ProcurementBatch extends Model
         self::STATUS_PURCHASING => 'قيد الشراء',
         self::STATUS_PURCHASED => 'تم الشراء',
         self::STATUS_SHIPPED => 'بالشحن',
-        self::STATUS_CLOSED => 'مغلقة',
+        self::STATUS_CLOSED => 'مُسكّرة',
     ];
 
     protected $fillable = [
@@ -37,12 +38,53 @@ class ProcurementBatch extends Model
         'external_order_ref',
         'notes',
         'purchased_at',
+        'starts_at',
+        'ends_at',
+        'exchange_rate',
+        'carton_fee_aed',
+        'cartons_count',
+        'product_fee_syp',
+        'accessory_fee_syp',
+        'closed_at',
+        'closed_by',
+        'stage',
+        'stage_at',
+        'eta_from',
+        'eta_to',
+        'eta_note',
+        'created_by',
     ];
 
     protected $casts = [
         'total_aed' => 'float',
         'purchased_at' => 'datetime',
+        'starts_at' => 'date',
+        'ends_at' => 'date',
+        'exchange_rate' => 'float',
+        'carton_fee_aed' => 'float',
+        'cartons_count' => 'integer',
+        'product_fee_syp' => 'float',
+        'accessory_fee_syp' => 'float',
+        'closed_at' => 'datetime',
+        'stage_at' => 'datetime',
+        'eta_from' => 'date',
+        'eta_to' => 'date',
     ];
+
+    public function isOpen(): bool
+    {
+        return $this->status === self::STATUS_OPEN;
+    }
+
+    public function stageEvents(): HasMany
+    {
+        return $this->hasMany(StageEvent::class)->orderBy('happened_at')->orderBy('id');
+    }
+
+    public function closer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'closed_by');
+    }
 
     public function purchaseRequests(): HasMany
     {
