@@ -1,3 +1,4 @@
+import { RequirePermission } from "@/components/auth/RequirePermission";
 import { Banknote, Clock, PackageSearch, ShoppingBasket } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
@@ -9,7 +10,7 @@ export const metadata = { title: "الرئيسية" };
  */
 export default function DashboardPage() {
   return (
-    <>
+    <RequirePermission permission="dashboard.view">
       <PageHeader title="الرئيسية" subtitle="نظرة سريعة على يوم وصلة" />
 
       <section aria-label="أرقام اليوم" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -23,6 +24,6 @@ export default function DashboardPage() {
         <h2 className="text-lg font-bold text-brand-800 dark:text-brand-100">المطلوب منك الآن</h2>
         <p className="mt-2 text-sm text-muted">ستظهر هنا الاستثناءات: دفعات تنتظر التأكيد، طلبات متأخرة، سلال قاربت موعد إغلاقها.</p>
       </section>
-    </>
+    </RequirePermission>
   );
 }

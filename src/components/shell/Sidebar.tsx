@@ -2,15 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NAV } from "@/lib/nav";
+import { LogOut } from "lucide-react";
+import { navFor } from "@/lib/nav";
+import { logout } from "@/app/actions/auth";
 import { WaslaMark } from "@/components/brand/WaslaMark";
+
+export type ShellUser = { name: string; roleLabel: string; permissions: string[] };
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+export function Sidebar({ user, onNavigate }: { user: ShellUser; onNavigate?: () => void }) {
   const pathname = usePathname();
+  const items = navFor(user.permissions);
 
   return (
     <nav aria-label="القائمة الرئيسية" className="flex h-full flex-col bg-gradient-to-b from-brand-800 to-brand-900 text-white">
@@ -22,8 +27,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
 
-      <ul className="flex-1 space-y-1 p-3">
-        {NAV.map(({ href, label, icon: Icon }) => {
+      <ul className="flex-1 space-y-1 overflow-y-auto p-3">
+        {items.map(({ href, label, icon: Icon }) => {
           const active = isActive(pathname, href);
           return (
             <li key={href}>
@@ -43,7 +48,21 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         })}
       </ul>
 
-      <p className="px-5 pb-5 text-xs text-white/50">الإصدار 0.1 · قيد البناء</p>
+      <div className="border-t border-white/10 p-3">
+        <div className="mb-2 px-2">
+          <p className="truncate text-sm font-bold">{user.name}</p>
+          <p className="text-xs text-white/60">{user.roleLabel}</p>
+        </div>
+        <form action={logout}>
+          <button
+            type="submit"
+            className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-[0.95rem] font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
+            تسجيل الخروج
+          </button>
+        </form>
+      </div>
     </nav>
   );
 }
