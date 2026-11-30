@@ -63,6 +63,12 @@ class User extends Authenticatable
         return $this->belongsTo(Role::class);
     }
 
+    /** هل يملك المستخدم دور المدير (صلاحية لوحة الإدارة)؟ */
+    public function isAdmin(): bool
+    {
+        return $this->role?->name === 'admin';
+    }
+
     public function cartItems()
     {
         return $this->hasMany(CartItem::class);

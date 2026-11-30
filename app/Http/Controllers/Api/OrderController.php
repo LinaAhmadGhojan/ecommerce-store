@@ -576,6 +576,8 @@ class OrderController extends Controller
                     'quantity' => $item->quantity,
                     'unit_price' => $unitPrice,
                     'line_total' => $unitPrice * $item->quantity,
+                    // نسخة ثابتة لحظة الطلب: الطلب القديم يبقى يعرض الصورة والمقاس حتى لو تغيّر المنتج أو أُخفي
+                    'metadata' => OrderItem::localSnapshot($item->product, $item->variant),
                 ]);
             }
 
