@@ -26,7 +26,7 @@ export function AddCustomerForm({ basketId }: { basketId: number }) {
   const [state, action, pending] = useActionState(async (s: ActionResult, f: FormData) => {
     const r = await addCustomer(basketId, s, f);
     if (r?.ok) {
-      setRows([0]);
+      setRows((x) => [Math.max(...x) + 1]); // معرّف جديد ← تُفرَّغ معاينة الصورة أيضاً
       setPicked(null);
       setIsNew(false);
       setQ("");

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Camera } from "lucide-react";
 import { inputCls } from "@/components/ui/form";
+import { compressInputFile } from "@/lib/compress-image";
 
 /**
  * حقول قطعة واحدة: صورة (من الكاميرا أو المعرض)، سعر الزبونة بالليرة، الكمية، المقاس،
@@ -36,9 +37,12 @@ export function ItemFields({ prefix, index }: { prefix: string; index: number })
           accept="image/*"
           className="sr-only"
           aria-label="صورة القطعة"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            setPreview(f ? URL.createObjectURL(f) : null);
+          onChange={async (e) => {
+            const input = e.currentTarget;
+            const original = input.files?.[0];
+            setPreview(original ? URL.createObjectURL(original) : null);
+            // تصغير الصورة قبل الرفع (صور الجوال 4–8MB ← ~300KB)
+            if (original) await compressInputFile(input);
           }}
         />
       </label>

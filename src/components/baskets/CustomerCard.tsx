@@ -188,12 +188,18 @@ function PaymentForm({ basketId, c, onDone }: { basketId: number; c: BasketCusto
 }
 
 function AddItemForm({ basketId, requestId }: { basketId: number; requestId: number }) {
-  const [state, action, pending] = useActionState(addItem.bind(null, basketId, requestId), undefined);
+  // بعد كل إضافة ناجحة: key جديد للحقول ← تُفرَّغ معاينة الصورة للقطعة التالية
+  const [round, setRound] = useState(0);
+  const [state, action, pending] = useActionState(async (s: ActionResult, f: FormData) => {
+    const r = await addItem(basketId, requestId, s, f);
+    if (r?.ok) setRound((n) => n + 1);
+    return r;
+  }, undefined);
 
   return (
     <form action={action} className="space-y-3 rounded-xl bg-background p-3">
       <FormMessage state={state} />
-      <ItemFields prefix="" index={requestId * 1000} />
+      <ItemFields key={round} prefix="" index={requestId * 1000 + round} />
       <button type="submit" disabled={pending} className={btn.primary}>
         {pending ? "جارٍ الإضافة…" : "إضافة القطعة"}
       </button>
