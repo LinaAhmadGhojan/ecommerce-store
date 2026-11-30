@@ -36,7 +36,8 @@ export type BasketSummary = {
   due_syp: number;
   paid_syp: number;
   balance_syp: number;
-  margin_syp: number;
+  cost_complete: boolean;
+  margin_syp: number | null;
   customers_without_deposit: number;
 };
 
@@ -48,7 +49,8 @@ export type BasketItem = {
   color: string | null;
   kind: "product" | "accessory";
   quantity: number;
-  price_aed: number;
+  price_syp: number | null;
+  price_aed: number | null;
   sort_status: string;
   unit_syp?: number;
   line_syp?: number;

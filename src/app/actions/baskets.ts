@@ -77,23 +77,24 @@ export async function closeBasket(basketId: number): Promise<ActionResult> {
  * النموذج يرسل: customer_id أو (name + phone)، و items[i][price_aed|quantity|size|color|kind|product_name|image].
  * نمرّره لـ Laravel كما هو (multipart) لأن فيه صوراً.
  */
-export async function addCustomer(basketId: number, _s: ActionResult, form: FormData): Promise<ActionResult> {
+/** ينسخ النموذج لـ multipart: يحذف الحقول الفارغة، ويزيل فواصل الآلاف من الأسعار بالليرة (8,000 → 8000) */
+function toMultipart(form: FormData): FormData {
   const out = new FormData();
   for (const [k, v] of form.entries()) {
     if (v instanceof File && v.size === 0) continue; // حقل صورة فارغ
     if (typeof v === "string" && v.trim() === "") continue;
-    out.append(k, v);
+    out.append(k, typeof v === "string" && k.endsWith("price_syp]") || k === "price_syp" ? String(v).replace(/[^\d.]/g, "") : v);
   }
+  return out;
+}
+
+export async function addCustomer(basketId: number, _s: ActionResult, form: FormData): Promise<ActionResult> {
+  const out = toMultipart(form);
   return run(() => panelFetch(`${base(basketId)}/customers`, { method: "POST", body: out }), "تمت إضافة الزبونة وقطعها.");
 }
 
 export async function addItem(basketId: number, requestId: number, _s: ActionResult, form: FormData): Promise<ActionResult> {
-  const out = new FormData();
-  for (const [k, v] of form.entries()) {
-    if (v instanceof File && v.size === 0) continue;
-    if (typeof v === "string" && v.trim() === "") continue;
-    out.append(k, v);
-  }
+  const out = toMultipart(form);
   return run(() => panelFetch(`${base(basketId)}/customers/${requestId}/items`, { method: "POST", body: out }), "تمت إضافة القطعة.");
 }
 

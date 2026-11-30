@@ -79,12 +79,14 @@ export function CustomerCard({ basketId, c, open: basketOpen }: { basketId: numb
                 </div>
                 <div className="p-2 text-sm">
                   <p className="truncate font-semibold">{it.product_name}</p>
-                  <p className="text-muted">
-                    {it.price_aed} د.إ × {it.quantity}
-                    {it.size ? ` · ${it.size}` : ""}
-                    {it.kind === "accessory" ? " · إكسسوار" : ""}
+                  <p className="font-bold">
+                    {formatSyp(it.unit_syp ?? it.price_syp ?? 0)}
+                    {it.quantity > 1 ? ` × ${it.quantity}` : ""}
                   </p>
-                  {it.line_syp !== undefined && <p className="font-bold">{formatSyp(it.line_syp)}</p>}
+                  <p className="text-muted">
+                    {it.size ? `${it.size} · ` : ""}
+                    {it.price_aed !== null ? `تكلفة ${it.price_aed} د.إ` : "بلا تكلفة"}
+                  </p>
                 </div>
               </li>
             ))}

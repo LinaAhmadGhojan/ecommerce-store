@@ -40,7 +40,7 @@ export function CloseBasket({ basketId, summary }: { basketId: number; summary: 
             <dt className="text-muted">الكراتين</dt>
             <dd className="font-bold">{summary.cartons_count ?? "—"}</dd>
             <dt className="text-muted">طلبية شي إن</dt>
-            <dd className="font-bold">{formatAed(summary.total_aed)}</dd>
+            <dd className="font-bold">{formatAed(summary.total_aed)}{!summary.cost_complete && " (ناقصة)"}</dd>
             <dt className="text-muted">المطلوب من الزبائن</dt>
             <dd className="font-bold">{formatSyp(summary.due_syp)}</dd>
             <dt className="text-muted">الباقي عليهن</dt>

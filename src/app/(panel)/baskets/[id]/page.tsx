@@ -72,8 +72,19 @@ async function BasketView({ id }: { id: number }) {
       <section aria-label="ملخص السلة" className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard label="الزبائن" value={formatNumber(s.customers)} icon={Users} />
         <StatCard label="القطع" value={formatNumber(s.pieces)} hint={s.cartons_count ? `${s.cartons_count} كرتون` : "الكراتين لم تُدخل"} icon={Package} />
-        <StatCard label="طلبية شي إن" value={formatAed(s.total_aed)} hint={`منها شحن ${formatAed(s.shipping_aed)}`} icon={Receipt} />
-        <StatCard label="المطلوب من الزبائن" value={formatSyp(s.due_syp)} hint={`ربح وصلة ${formatSyp(s.margin_syp)}`} icon={Coins} />
+        <StatCard
+          label="طلبية شي إن"
+          value={formatAed(s.total_aed)}
+          hint={`شحن ${formatAed(s.shipping_aed)} · ≈ ${formatSyp(s.cost_syp)}`}
+          icon={Receipt}
+        />
+        <StatCard
+          label="المطلوب من الزبائن"
+          value={formatSyp(s.due_syp)}
+          hint={s.margin_syp !== null ? `ربح وصلة ${formatSyp(s.margin_syp)}` : "الربح يظهر بعد إدخال تكلفة كل القطع"}
+          icon={Coins}
+          tone={s.margin_syp !== null && s.margin_syp < 0 ? "alert" : "brand"}
+        />
         <StatCard label="المدفوع" value={formatSyp(s.paid_syp)} icon={Wallet} />
         <StatCard label="الباقي" value={formatSyp(s.balance_syp)} icon={Banknote} tone={s.balance_syp > 0 ? "gold" : "brand"} />
       </section>
@@ -108,8 +119,8 @@ async function BasketView({ id }: { id: number }) {
           <CartonsForm basketId={b.id} summary={s} locked={!b.is_open} />
           {!b.is_open && <StagePanel d={d} />}
           <p className="rounded-2xl border border-border bg-surface p-4 text-xs leading-6 text-muted">
-            سعر القطعة للزبونة = (سعرها بالدرهم + نصيبها من الشحن) × {formatNumber(b.exchange_rate)} + رسم وصلة ({formatNumber(b.product_fee_syp)} للقطعة،{" "}
-            {formatNumber(b.accessory_fee_syp)} للإكسسوار).
+            كل شيء مع الزبائن بالليرة: سعر القطعة كما اتُّفق معها، والدفعات والباقي. الدرهم لتكلفة الشراء من شي إن فقط (القطع + الشحن
+            {" "}× سعر الصرف {formatNumber(b.exchange_rate)})، ومنه يُحسب ربح وصلة.
           </p>
         </aside>
       </div>

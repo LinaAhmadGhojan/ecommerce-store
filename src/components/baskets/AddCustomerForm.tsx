@@ -20,6 +20,7 @@ export function AddCustomerForm({ basketId }: { basketId: number }) {
   const [isNew, setIsNew] = useState(false);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Found[]>([]);
+  const [needCustomer, setNeedCustomer] = useState(false);
 
   // بعد نجاح الإضافة: تفريغ النموذج للزبونة التالية (React يفرّغ الحقول نفسها تلقائياً)
   const [state, action, pending] = useActionState(async (s: ActionResult, f: FormData) => {
@@ -54,7 +55,18 @@ export function AddCustomerForm({ basketId }: { basketId: number }) {
   }
 
   return (
-    <form action={action} className="space-y-4 rounded-2xl border-2 border-brand-400 bg-surface p-4">
+    <form
+      action={action}
+      // الزبونة لازم تكون مختارة قبل الإرسال — نمنعه هنا حتى لا تضيع القطع المكتوبة
+      onSubmit={(e) => {
+        if (!picked && !isNew) {
+          e.preventDefault();
+          setNeedCustomer(true);
+          document.getElementById("customer-search")?.focus();
+        }
+      }}
+      className="space-y-4 rounded-2xl border-2 border-brand-400 bg-surface p-4"
+    >
       <div className="flex items-center justify-between">
         <h2 className="font-bold text-brand-800 dark:text-brand-100">إضافة زبونة</h2>
         <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 hover:bg-brand-50 dark:hover:bg-white/5" aria-label="إغلاق">
@@ -97,12 +109,22 @@ export function AddCustomerForm({ basketId }: { basketId: number }) {
             <input
               id="customer-search"
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setNeedCustomer(false);
+              }}
+              aria-invalid={needCustomer}
+              aria-describedby="customer-hint"
               placeholder="اكتبي الاسم أو رقم الهاتف"
               autoComplete="off"
               className={`${inputCls} ps-10`}
             />
           </div>
+          <p id="customer-hint" className={`mt-1 text-sm ${needCustomer ? "font-semibold text-red-600" : "text-muted"}`}>
+            {needCustomer
+              ? "اختاري الزبونة أولاً: اضغطي على اسمها من القائمة، أو على «زبونة جديدة»."
+              : "اكتبي حرفين على الأقل، ثم اضغطي على اسمها من القائمة."}
+          </p>
           {q.trim().length >= 2 && (
             <ul className="mt-2 divide-y divide-border rounded-xl border border-border">
               {found.map((c) => (
@@ -161,7 +183,7 @@ export function AddCustomerForm({ basketId }: { basketId: number }) {
         <input id="note" name="note" className={inputCls} />
       </div>
 
-      <button type="submit" disabled={pending || (!picked && !isNew)} className={`${btn.primary} w-full`}>
+      <button type="submit" disabled={pending} className={`${btn.primary} w-full`}>
         {pending ? "جارٍ الحفظ…" : "حفظ الزبونة وقطعها"}
       </button>
     </form>

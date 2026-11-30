@@ -5,7 +5,8 @@ import { Camera } from "lucide-react";
 import { inputCls } from "@/components/ui/form";
 
 /**
- * حقول قطعة واحدة: صورة (من الكاميرا أو المعرض)، السعر بالدرهم، الكمية، المقاس، النوع.
+ * حقول قطعة واحدة: صورة (من الكاميرا أو المعرض)، سعر الزبونة بالليرة، الكمية، المقاس،
+ * وتكلفة الشراء من شي إن بالدرهم (اختيارية — لحساب الطلبية والربح فقط).
  * prefix = "items[0]" للنموذج المتعدد، أو "" لقطعة مفردة.
  */
 export function ItemFields({ prefix, index }: { prefix: string; index: number }) {
@@ -44,8 +45,8 @@ export function ItemFields({ prefix, index }: { prefix: string; index: number })
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="col-span-2 sm:col-span-1">
-          <label htmlFor={id("price")} className="sr-only">السعر بالدرهم</label>
-          <input id={id("price")} name={n("price_aed")} type="number" inputMode="decimal" step="0.01" min={0} required placeholder="السعر د.إ" className={inputCls} />
+          <label htmlFor={id("price")} className="sr-only">سعر الزبونة بالليرة</label>
+          <input id={id("price")} name={n("price_syp")} inputMode="numeric" required placeholder="السعر ل.س" className={inputCls} />
         </div>
         <div>
           <label htmlFor={id("qty")} className="sr-only">الكمية</label>
@@ -56,11 +57,8 @@ export function ItemFields({ prefix, index }: { prefix: string; index: number })
           <input id={id("size")} name={n("size")} placeholder="المقاس" className={inputCls} />
         </div>
         <div className="col-span-2 sm:col-span-1">
-          <label htmlFor={id("kind")} className="sr-only">النوع</label>
-          <select id={id("kind")} name={n("kind")} defaultValue="product" className={inputCls}>
-            <option value="product">قطعة</option>
-            <option value="accessory">إكسسوار</option>
-          </select>
+          <label htmlFor={id("cost")} className="sr-only">التكلفة بالدرهم (اختياري)</label>
+          <input id={id("cost")} name={n("price_aed")} type="number" inputMode="decimal" step="0.01" min={0} placeholder="تكلفة شي إن د.إ" className={inputCls} />
         </div>
         <div className="col-span-2 sm:col-span-4">
           <label htmlFor={id("name")} className="sr-only">وصف (اختياري)</label>
