@@ -70,11 +70,11 @@ class AdminBasketTest extends TestCase
         $reem = $this->user('customer', 'ريم', '0933000002');
 
         $this->api('POST', "/$id/customers", ['customer_id' => $sara->id, 'items' => [
-            ['product_name' => 'فستان', 'price_aed' => 50, 'quantity' => 1],
-            ['product_name' => 'حلق', 'price_aed' => 10, 'quantity' => 1, 'kind' => 'accessory'],
+            ['product_name' => 'فستان', 'price_syp' => 2500, 'price_aed' => 50, 'quantity' => 1],
+            ['product_name' => 'حلق', 'price_syp' => 600, 'price_aed' => 10, 'quantity' => 1, 'kind' => 'accessory'],
         ]])->assertCreated();
         $this->api('POST', "/$id/customers", ['customer_id' => $reem->id, 'items' => [
-            ['product_name' => 'بلوزة', 'price_aed' => 20, 'quantity' => 2],
+            ['product_name' => 'بلوزة', 'price_syp' => 1000, 'price_aed' => 20, 'quantity' => 2],
         ]])->assertCreated();
 
         $this->api('PATCH', "/$id", ['cartons_count' => 2, 'carton_fee_aed' => 10])->assertOk();
@@ -104,9 +104,8 @@ class AdminBasketTest extends TestCase
     {
         [$id, $sara, $reem] = $this->exampleBasket();
 
-        // قطع: 4 · بضاعة: 50+10+40 = 100 د · شحن: 2×10 = 20 د · نصيب القطعة 5 د
-        // سارة: فستان (50+5)×40+75 = 2,275 · حلق (10+5)×40+50 = 650 → 2,925
-        // ريم: بلوزة (20+5)×40+75 = 1,075 × 2 = 2,150
+        // سعر الزبونة بالليرة كما أُدخل: سارة 2,500 + 600 = 3,100 · ريم 1,000 × 2 = 2,000 → 5,100
+        // التكلفة: بضاعة 50+10+40 = 100 د + شحن 2×10 = 20 د = 120 د × 40 = 4,800 ل.س → ربح 300
         $res = $this->api('GET', "/$id")->assertOk()
             ->assertJsonPath('summary.customers', 2)
             ->assertJsonPath('summary.pieces', 4)
@@ -115,34 +114,50 @@ class AdminBasketTest extends TestCase
             ->assertJsonPath('summary.shipping_share_aed', 5)
             ->assertJsonPath('summary.total_aed', 120)
             ->assertJsonPath('summary.cost_syp', 4800)
-            ->assertJsonPath('summary.due_syp', 5075)
-            ->assertJsonPath('summary.margin_syp', 275)
-            ->assertJsonPath('summary.balance_syp', 5075)
+            ->assertJsonPath('summary.due_syp', 5100)
+            ->assertJsonPath('summary.cost_complete', true)
+            ->assertJsonPath('summary.margin_syp', 300)
+            ->assertJsonPath('summary.balance_syp', 5100)
             ->assertJsonPath('summary.customers_without_deposit', 2);
 
         $byName = collect($res->json('customers'))->keyBy('customer.name');
-        $this->assertSame(2925, $byName['سارة']['due_syp']);
-        $this->assertSame(2150, $byName['ريم']['due_syp']);
+        $this->assertSame(3100, $byName['سارة']['due_syp']);
+        $this->assertSame(2000, $byName['ريم']['due_syp']);
 
         // الأرقام مكتوبة في الطلب أيضاً (تراها الرئيسية وتطبيق الزبونة)
-        $this->assertEquals(2925, PurchaseRequest::where('customer_id', $sara->id)->value('final_price_syp'));
+        $this->assertEquals(3100, PurchaseRequest::where('customer_id', $sara->id)->value('final_price_syp'));
     }
 
-    public function test_cartons_change_moves_every_customer_amount(): void
+    public function test_cartons_change_cost_not_customer_prices(): void
     {
         [$id] = $this->exampleBasket();
 
+        // السعر المتفق عليه بالليرة لا يتغير؛ الشحن يرفع التكلفة فقط وينقص الربح
         $this->api('PATCH', "/$id", ['cartons_count' => 4])->assertOk()
             ->assertJsonPath('summary.shipping_aed', 40)
             ->assertJsonPath('summary.shipping_share_aed', 10)
-            ->assertJsonPath('summary.due_syp', 5875); // +5 د × 4 قطع × 40
+            ->assertJsonPath('summary.due_syp', 5100)
+            ->assertJsonPath('summary.margin_syp', -500); // 5,100 − (140 × 40)
+    }
+
+    public function test_profit_hidden_until_every_cost_is_known(): void
+    {
+        $id = $this->newBasket();
+        $c = $this->user('customer', 'رنا');
+        $this->api('POST', "/$id/customers", ['customer_id' => $c->id, 'items' => [
+            ['price_syp' => 3000, 'price_aed' => 50],
+            ['price_syp' => 1500],   // بلا تكلفة بالدرهم
+        ]])->assertCreated()
+            ->assertJsonPath('summary.due_syp', 4500)
+            ->assertJsonPath('summary.cost_complete', false)
+            ->assertJsonPath('summary.margin_syp', null);
     }
 
     public function test_carton_suggestion_is_shown_but_not_applied(): void
     {
         $id = $this->newBasket();
         $c = $this->user('customer', 'هبة');
-        $this->api('POST', "/$id/customers", ['customer_id' => $c->id, 'items' => [['price_aed' => 5, 'quantity' => 180]]]);
+        $this->api('POST', "/$id/customers", ['customer_id' => $c->id, 'items' => [['price_syp' => 300, 'price_aed' => 5, 'quantity' => 180]]]);
 
         $this->api('GET', "/$id")
             ->assertJsonPath('summary.suggested_cartons', ['min' => 2, 'max' => 3])
@@ -156,7 +171,7 @@ class AdminBasketTest extends TestCase
     {
         [$id, $sara] = $this->exampleBasket();
 
-        $this->api('POST', "/$id/customers", ['customer_id' => $sara->id, 'items' => [['price_aed' => 30]]])->assertCreated()
+        $this->api('POST', "/$id/customers", ['customer_id' => $sara->id, 'items' => [['price_syp' => 1500]]])->assertCreated()
             ->assertJsonPath('summary.customers', 2)
             ->assertJsonPath('summary.pieces', 5);
     }
@@ -168,7 +183,7 @@ class AdminBasketTest extends TestCase
         $res = $this->withToken($this->token)->post("/api/v1/admin/baskets/$id/customers", [
             'name' => 'لمى',
             'phone' => '0944-123-456',
-            'items' => [['price_aed' => 25, 'size' => 'M', 'image' => UploadedFile::fake()->image('dress.jpg')]],
+            'items' => [['price_syp' => 1200, 'size' => 'M', 'image' => UploadedFile::fake()->image('dress.jpg')]],
         ], ['Accept' => 'application/json'])->assertCreated();
 
         $customer = User::where('phone', '0944123456')->firstOrFail();
@@ -180,7 +195,7 @@ class AdminBasketTest extends TestCase
         $this->assertNotNull($res->json('customers.0.items.0.image_url'));
 
         // نفس الهاتف مرة ثانية ← نفس الزبونة
-        $this->withToken($this->token)->postJson("/api/v1/admin/baskets/$id/customers", ['name' => 'لمى', 'phone' => '0944123456', 'items' => [['price_aed' => 5]]]);
+        $this->withToken($this->token)->postJson("/api/v1/admin/baskets/$id/customers", ['name' => 'لمى', 'phone' => '0944123456', 'items' => [['price_syp' => 100]]]);
         $this->assertSame(1, User::where('phone', '0944123456')->count());
     }
 
@@ -191,7 +206,7 @@ class AdminBasketTest extends TestCase
 
         $this->api('POST', "/$id/customers", ['customer_id' => $c->id, 'items' => [['quantity' => 1]]])
             ->assertStatus(422)
-            ->assertJsonPath('errors', fn ($e) => str_contains(json_encode($e, JSON_UNESCAPED_UNICODE), 'بالدرهم'));
+            ->assertJsonPath('errors', fn ($e) => str_contains(json_encode($e, JSON_UNESCAPED_UNICODE), 'بالليرة'));
     }
 
     public function test_edit_and_remove_item(): void
@@ -241,7 +256,7 @@ class AdminBasketTest extends TestCase
         $this->api('POST', "/$id/customers/{$saraPr->id}/payments", ['amount_syp' => 1000, 'method' => 'sham_cash'])->assertCreated();
         $this->api('POST', "/$id/customers/{$reemPr->id}/payments", ['amount_syp' => 9000, 'method' => 'cash'])->assertCreated()
             ->assertJsonPath('summary.paid_syp', 10000)
-            ->assertJsonPath('summary.balance_syp', 1925)   // سارة 2,925−1,000، وريم دفعت زيادة ← 0
+            ->assertJsonPath('summary.balance_syp', 2100)   // سارة 3,100−1,000، وريم دفعت زيادة ← 0
             ->assertJsonPath('summary.customers_without_deposit', 0);
     }
 
@@ -266,7 +281,7 @@ class AdminBasketTest extends TestCase
     {
         $id = $this->newBasket();
         $c = $this->user('customer', 'دانة');
-        $this->api('POST', "/$id/customers", ['customer_id' => $c->id, 'items' => [['price_aed' => 10]]]);
+        $this->api('POST', "/$id/customers", ['customer_id' => $c->id, 'items' => [['price_syp' => 500]]]);
 
         $this->api('POST', "/$id/close")->assertStatus(422)->assertJsonValidationErrors('cartons_count');
     }
@@ -289,12 +304,12 @@ class AdminBasketTest extends TestCase
         // كل زبونة وصلها إشعار فيه الباقي
         $this->assertSame(1, $sara->notifications()->count());
         $body = $sara->notifications()->first()->data['body'];
-        $this->assertStringContainsString('2,925', $body);
+        $this->assertStringContainsString('3,100', $body);
         $this->assertMatchesRegularExpression('/\d+–\d+ (كانون|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين)/u', $body);
         $this->assertSame(PurchaseRequest::STATUS_PURCHASED, PurchaseRequest::where('customer_id', $reem->id)->value('status'));
 
         // بعد التسكير: لا إضافة ولا تعديل كراتين
-        $this->api('POST', "/$id/customers", ['customer_id' => $sara->id, 'items' => [['price_aed' => 1]]])->assertStatus(422);
+        $this->api('POST', "/$id/customers", ['customer_id' => $sara->id, 'items' => [['price_syp' => 100]]])->assertStatus(422);
         $this->api('PATCH', "/$id", ['cartons_count' => 9])->assertStatus(422);
         $this->api('POST', "/$id/close")->assertStatus(422);
     }
@@ -305,7 +320,7 @@ class AdminBasketTest extends TestCase
         $this->api('POST', "/$id/close")->assertOk();
         $pr = PurchaseRequest::where('customer_id', $sara->id)->firstOrFail();
 
-        $this->api('POST', "/$id/customers/{$pr->id}/payments", ['amount_syp' => 2925, 'method' => 'cash'])->assertCreated();
+        $this->api('POST', "/$id/customers/{$pr->id}/payments", ['amount_syp' => 3100, 'method' => 'cash'])->assertCreated();
         $this->assertSame(0, collect($this->api('GET', "/$id")->json('customers'))->firstWhere('id', $pr->id)['balance_syp']);
     }
 
@@ -368,7 +383,7 @@ class AdminBasketTest extends TestCase
 
         $this->api('GET', '?status=open')->assertOk()
             ->assertJsonPath('data.0.id', $id)
-            ->assertJsonPath('data.0.summary.due_syp', 5075);
+            ->assertJsonPath('data.0.summary.due_syp', 5100);
     }
 
     public function test_accountant_cannot_manage_baskets(): void

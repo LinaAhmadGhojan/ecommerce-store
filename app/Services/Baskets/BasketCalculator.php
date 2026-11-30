@@ -10,11 +10,17 @@ use App\Models\PurchaseRequestPayment;
 /**
  * كل أرقام السلة في مكان واحد (SRS 4.6). لا يُطلب من المستخدم إدخال أي رقم يمكن حسابه.
  *
- *   الشحن بالدرهم        = الكراتين × سعر الكرتون
- *   نصيب القطعة          = الشحن ÷ عدد القطع
- *   سعر القطعة للزبونة   = (سعرها بالدرهم + نصيبها من الشحن) × سعر الصرف المثبّت + رسم وصلة (قطعة/إكسسوار)
- *   مبلغ الزبونة         = مجموع قطعها × الكمية
- *   الباقي               = مبلغها − دفعاتها المؤكدة (لا يقل عن صفر)
+ * قرار وصلة: سعر القطعة للزبونة يُدخل بالليرة مباشرة (price_syp) كما اتُّفق معها — بلا تحويل.
+ * الدرهم (price_aed) اختياري: تكلفة الشراء من شي إن فقط.
+ *
+ *   مبلغ الزبونة        = مجموع (سعر القطعة بالليرة × الكمية)
+ *   الباقي              = مبلغها − دفعاتها المؤكدة (لا يقل عن صفر)
+ *   الشحن بالدرهم       = الكراتين × سعر الكرتون
+ *   طلبية شي إن (د.إ)   = تكلفة القطع بالدرهم + الشحن
+ *   التكلفة بالليرة     = طلبية شي إن × سعر الصرف المثبّت
+ *   ربح وصلة            = المطلوب من الزبائن − التكلفة (يظهر فقط إن أُدخلت تكلفة كل القطع)
+ *
+ * قطعة قديمة بلا سعر بالليرة تُحسب بالطريقة السابقة: (الدرهم + نصيب الشحن) × الصرف + رسم وصلة.
  */
 class BasketCalculator
 {
@@ -31,6 +37,7 @@ class BasketCalculator
 
         $pieces = (int) $items->sum('quantity');
         $goodsAed = round((float) $items->sum(fn (PurchaseRequestItem $i) => (float) $i->price_aed * $i->quantity), 2);
+        $costComplete = $items->every(fn (PurchaseRequestItem $i) => $i->price_aed !== null);
         $shippingAed = round(((int) $basket->cartons_count) * (float) $basket->carton_fee_aed, 2);
         $sharePerPiece = $pieces > 0 ? $shippingAed / $pieces : 0.0;
 
@@ -44,18 +51,21 @@ class BasketCalculator
             $customerSyp = 0;
 
             foreach ($pr->items as $item) {
-                $unitAed = (float) $item->price_aed + $sharePerPiece;
-                $unitSyp = (int) round($unitAed * $rate + $this->feeFor($basket, $item->kind));
+                $hasCost = $item->price_aed !== null;
+                $unitAed = $hasCost ? (float) $item->price_aed + $sharePerPiece : null;
+                $unitSyp = $item->price_syp !== null
+                    ? (int) round((float) $item->price_syp)
+                    : (int) round(((float) $item->price_aed + $sharePerPiece) * $rate + $this->feeFor($basket, $item->kind));
                 $lineSyp = $unitSyp * $item->quantity;
 
-                $customerAed += $unitAed * $item->quantity;
+                $customerAed += ($unitAed ?? 0) * $item->quantity;
                 $customerSyp += $lineSyp;
 
                 $lines[$item->id] = [
                     'shipping_share_aed' => round($sharePerPiece, 4),
-                    'unit_aed' => round($unitAed, 2),
+                    'unit_aed' => $unitAed !== null ? round($unitAed, 2) : null,
                     'unit_syp' => $unitSyp,
-                    'line_aed' => round($unitAed * $item->quantity, 2),
+                    'line_aed' => $unitAed !== null ? round($unitAed * $item->quantity, 2) : null,
                     'line_syp' => $lineSyp,
                 ];
             }
@@ -102,7 +112,8 @@ class BasketCalculator
                 'due_syp' => $dueTotal,                            // المطلوب من الزبائن
                 'paid_syp' => $paidTotal,
                 'balance_syp' => $balanceTotal,
-                'margin_syp' => $dueTotal - (int) round($totalAed * $rate),
+                'cost_complete' => $costComplete,                  // هل أُدخلت تكلفة كل القطع بالدرهم؟
+                'margin_syp' => $costComplete && $pieces > 0 ? $dueTotal - (int) round($totalAed * $rate) : null,
                 'customers_without_deposit' => $withoutDeposit,
             ],
             'customers' => $customers,
