@@ -1,0 +1,200 @@
+"use client";
+
+import { useActionState, useState, useTransition } from "react";
+import { Banknote, ChevronDown, ImageOff, Plus, Trash2 } from "lucide-react";
+import { addItem, recordPayment, removeCustomer, removeItem } from "@/app/actions/baskets";
+import { btn, FormMessage, inputCls, Label } from "@/components/ui/form";
+import { PAYMENT_METHODS, type ActionResult, type BasketCustomer } from "@/lib/baskets";
+import { formatNumber, formatSyp } from "@/lib/format";
+import { ItemFields } from "./ItemFields";
+
+/** صف زبونة: الملخص ظاهر، والتفاصيل (القطع، الدفعات، الإجراءات) تُفتح بالضغط. */
+export function CustomerCard({ basketId, c, open: basketOpen }: { basketId: number; c: BasketCustomer; open: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const [panel, setPanel] = useState<"pay" | "item" | null>(null);
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<ActionResult>(undefined);
+
+  const noDeposit = c.paid_syp === 0 && c.due_syp > 0;
+
+  const del = (fn: () => Promise<ActionResult>, confirmText: string) => {
+    if (!confirm(confirmText)) return;
+    start(async () => setMsg(await fn()));
+  };
+
+  return (
+    <li className="rounded-2xl border border-border bg-surface">
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+        className="flex w-full items-center gap-3 p-4 text-start"
+      >
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-bold">
+            {c.customer.name ?? "—"}{" "}
+            {noDeposit && <span className="ms-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">بلا عربون</span>}
+          </p>
+          <p className="text-sm text-muted">
+            {formatNumber(c.pieces)} قطعة · <span dir="ltr">{c.customer.phone}</span>
+          </p>
+        </div>
+        <div className="text-end">
+          <p className="font-bold">{formatSyp(c.due_syp)}</p>
+          <p className={`text-sm font-semibold ${c.balance_syp > 0 ? "text-gold-600" : "text-brand-600"}`}>
+            {c.balance_syp > 0 ? `باقٍ ${formatSyp(c.balance_syp)}` : "مدفوع بالكامل ✓"}
+          </p>
+        </div>
+        <ChevronDown className={`h-5 w-5 shrink-0 text-muted transition ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
+      </button>
+
+      {expanded && (
+        <div className="space-y-4 border-t border-border p-4">
+          <FormMessage state={msg} />
+
+          {/* القطع */}
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {c.items.map((it) => (
+              <li key={it.id} className="overflow-hidden rounded-xl border border-border">
+                <div className="relative aspect-square bg-background">
+                  {it.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={it.image_url} alt={it.product_name} className="h-full w-full object-cover" loading="lazy" />
+                  ) : (
+                    <span className="flex h-full items-center justify-center text-muted">
+                      <ImageOff className="h-6 w-6" aria-hidden="true" />
+                    </span>
+                  )}
+                  {basketOpen && (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => del(() => removeItem(basketId, it.id), `حذف «${it.product_name}»؟`)}
+                      className="absolute end-1 top-1 rounded-lg bg-white/90 p-1.5 text-red-600 shadow hover:bg-white"
+                      aria-label={`حذف ${it.product_name}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+                <div className="p-2 text-sm">
+                  <p className="truncate font-semibold">{it.product_name}</p>
+                  <p className="text-muted">
+                    {it.price_aed} د.إ × {it.quantity}
+                    {it.size ? ` · ${it.size}` : ""}
+                    {it.kind === "accessory" ? " · إكسسوار" : ""}
+                  </p>
+                  {it.line_syp !== undefined && <p className="font-bold">{formatSyp(it.line_syp)}</p>}
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {/* الدفعات */}
+          {c.payments.length > 0 && (
+            <div>
+              <h3 className="mb-1 text-sm font-semibold">الدفعات</h3>
+              <ul className="space-y-1 text-sm">
+                {c.payments.map((p) => (
+                  <li key={p.id} className="flex justify-between rounded-lg bg-background px-3 py-2">
+                    <span>
+                      {PAYMENT_METHODS[p.method] ?? p.method}
+                      {p.status !== "confirmed" && <span className="ms-2 text-gold-600">(بانتظار التأكيد)</span>}
+                      {p.note && <span className="ms-2 text-muted">— {p.note}</span>}
+                    </span>
+                    <b>{formatSyp(p.amount_syp)}</b>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* الإجراءات */}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btn.gold} onClick={() => setPanel(panel === "pay" ? null : "pay")}>
+              <Banknote className="h-5 w-5" aria-hidden="true" />
+              تسجيل دفعة
+            </button>
+            {basketOpen && (
+              <>
+                <button type="button" className={btn.ghost} onClick={() => setPanel(panel === "item" ? null : "item")}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  قطعة
+                </button>
+                <button
+                  type="button"
+                  disabled={pending}
+                  className={btn.danger}
+                  onClick={() => del(() => removeCustomer(basketId, c.id), `إزالة ${c.customer.name} وكل قطعها من السلة؟`)}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  إزالة الزبونة
+                </button>
+              </>
+            )}
+          </div>
+
+          {panel === "pay" && <PaymentForm basketId={basketId} c={c} onDone={() => setPanel(null)} />}
+          {panel === "item" && <AddItemForm basketId={basketId} requestId={c.id} />}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function PaymentForm({ basketId, c, onDone }: { basketId: number; c: BasketCustomer; onDone: () => void }) {
+  const [state, action, pending] = useActionState(async (s: ActionResult, f: FormData) => {
+    const r = await recordPayment(basketId, c.id, s, f);
+    if (r?.ok) onDone();
+    return r;
+  }, undefined);
+  const id = `pay-${c.id}`;
+
+  return (
+    <form action={action} className="space-y-3 rounded-xl bg-background p-3">
+      <FormMessage state={state} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div>
+          <Label htmlFor={`${id}-amount`}>المبلغ (ل.س)</Label>
+          <input
+            id={`${id}-amount`}
+            name="amount_syp"
+            inputMode="numeric"
+            required
+            defaultValue={c.balance_syp || ""}
+            aria-invalid={!!state?.errors?.amount_syp}
+            className={inputCls}
+          />
+        </div>
+        <div>
+          <Label htmlFor={`${id}-method`}>الطريقة</Label>
+          <select id={`${id}-method`} name="method" defaultValue="sham_cash" className={inputCls}>
+            <option value="sham_cash">شام كاش</option>
+            <option value="cash">نقداً</option>
+          </select>
+        </div>
+        <div>
+          <Label htmlFor={`${id}-note`}>ملاحظة</Label>
+          <input id={`${id}-note`} name="note" placeholder="رقم العملية…" className={inputCls} />
+        </div>
+      </div>
+      <button type="submit" disabled={pending} className={btn.primary}>
+        {pending ? "جارٍ التسجيل…" : "تسجيل الدفعة"}
+      </button>
+    </form>
+  );
+}
+
+function AddItemForm({ basketId, requestId }: { basketId: number; requestId: number }) {
+  const [state, action, pending] = useActionState(addItem.bind(null, basketId, requestId), undefined);
+
+  return (
+    <form action={action} className="space-y-3 rounded-xl bg-background p-3">
+      <FormMessage state={state} />
+      <ItemFields prefix="" index={requestId * 1000} />
+      <button type="submit" disabled={pending} className={btn.primary}>
+        {pending ? "جارٍ الإضافة…" : "إضافة القطعة"}
+      </button>
+    </form>
+  );
+}

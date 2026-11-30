@@ -1,0 +1,146 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+import { ApiError } from "@/lib/api";
+import type { ActionResult } from "@/lib/baskets";
+import { panelFetch } from "@/lib/dal";
+
+/** يحوّل خطأ Laravel إلى رسالة + أخطاء حقول عربية جاهزة للعرض */
+function fail(e: unknown): ActionResult {
+  if (e instanceof ApiError) {
+    const errors = e.errors
+      ? Object.fromEntries(Object.entries(e.errors).map(([k, v]) => [k, v[0]]))
+      : undefined;
+    const first = errors ? Object.values(errors)[0] : undefined;
+    return { ok: false, message: e.status === 422 && first ? first : e.message, errors };
+  }
+  throw e; // redirect() وأخطاء Next الداخلية تمرّ كما هي
+}
+
+async function run(fn: () => Promise<unknown>, okMessage?: string): Promise<ActionResult> {
+  try {
+    await fn();
+  } catch (e) {
+    return fail(e);
+  }
+  refresh();
+  return { ok: true, message: okMessage };
+}
+
+const base = (id: number) => `/v1/admin/baskets/${id}`;
+
+// ── السلة ─────────────────────────────────────────
+
+export async function createBasket(_s: ActionResult, form: FormData): Promise<ActionResult> {
+  let id: number;
+  try {
+    const res = await panelFetch<{ basket: { id: number } }>("/v1/admin/baskets", {
+      method: "POST",
+      body: {
+        title: String(form.get("title") ?? "").trim() || undefined,
+        starts_at: form.get("starts_at") || undefined,
+        ends_at: form.get("ends_at") || undefined,
+      },
+    });
+    id = res.basket.id;
+  } catch (e) {
+    return fail(e);
+  }
+  redirect(`/baskets/${id}`);
+}
+
+export async function updateCartons(basketId: number, _s: ActionResult, form: FormData): Promise<ActionResult> {
+  const raw = String(form.get("cartons_count") ?? "").trim();
+  const body: Record<string, unknown> = { cartons_count: raw === "" ? null : Number(raw) };
+  const fee = String(form.get("carton_fee_aed") ?? "").trim();
+  if (fee !== "") body.carton_fee_aed = Number(fee);
+
+  return run(() => panelFetch(base(basketId), { method: "PATCH", body }), "تم حفظ الكراتين وإعادة الحساب.");
+}
+
+export async function closeBasket(basketId: number): Promise<ActionResult> {
+  let nextId: number | undefined;
+  try {
+    const res = await panelFetch<{ next_basket_id: number }>(`${base(basketId)}/close`, { method: "POST" });
+    nextId = res.next_basket_id;
+  } catch (e) {
+    return fail(e);
+  }
+  refresh();
+  return { ok: true, message: nextId ? `تم التسكير وإبلاغ الزبائن. فُتحت سلة جديدة للطلبات اللاحقة.` : "تم التسكير." };
+}
+
+// ── الزبائن والقطع ────────────────────────────────
+
+/**
+ * النموذج يرسل: customer_id أو (name + phone)، و items[i][price_aed|quantity|size|color|kind|product_name|image].
+ * نمرّره لـ Laravel كما هو (multipart) لأن فيه صوراً.
+ */
+export async function addCustomer(basketId: number, _s: ActionResult, form: FormData): Promise<ActionResult> {
+  const out = new FormData();
+  for (const [k, v] of form.entries()) {
+    if (v instanceof File && v.size === 0) continue; // حقل صورة فارغ
+    if (typeof v === "string" && v.trim() === "") continue;
+    out.append(k, v);
+  }
+  return run(() => panelFetch(`${base(basketId)}/customers`, { method: "POST", body: out }), "تمت إضافة الزبونة وقطعها.");
+}
+
+export async function addItem(basketId: number, requestId: number, _s: ActionResult, form: FormData): Promise<ActionResult> {
+  const out = new FormData();
+  for (const [k, v] of form.entries()) {
+    if (v instanceof File && v.size === 0) continue;
+    if (typeof v === "string" && v.trim() === "") continue;
+    out.append(k, v);
+  }
+  return run(() => panelFetch(`${base(basketId)}/customers/${requestId}/items`, { method: "POST", body: out }), "تمت إضافة القطعة.");
+}
+
+export async function removeItem(basketId: number, itemId: number): Promise<ActionResult> {
+  return run(() => panelFetch(`${base(basketId)}/items/${itemId}`, { method: "DELETE" }));
+}
+
+export async function removeCustomer(basketId: number, requestId: number): Promise<ActionResult> {
+  return run(() => panelFetch(`${base(basketId)}/customers/${requestId}`, { method: "DELETE" }));
+}
+
+// ── الدفعات ──────────────────────────────────────
+
+export async function recordPayment(basketId: number, requestId: number, _s: ActionResult, form: FormData): Promise<ActionResult> {
+  const amount = Number(String(form.get("amount_syp") ?? "").replace(/[^\d]/g, ""));
+  if (!amount) return { ok: false, message: "أدخلي المبلغ بالليرة.", errors: { amount_syp: "أدخلي المبلغ بالليرة." } };
+
+  return run(
+    () =>
+      panelFetch(`${base(basketId)}/customers/${requestId}/payments`, {
+        method: "POST",
+        body: { amount_syp: amount, method: form.get("method") || "cash", note: String(form.get("note") ?? "").trim() || undefined },
+      }),
+    "تم تسجيل الدفعة.",
+  );
+}
+
+// ── المراحل والموعد ───────────────────────────────
+
+export async function advanceStage(basketId: number, _s: ActionResult, form: FormData): Promise<ActionResult> {
+  return run(
+    () =>
+      panelFetch(`${base(basketId)}/stages`, {
+        method: "POST",
+        body: { stage: form.get("stage"), note: String(form.get("note") ?? "").trim() || undefined },
+      }),
+    "تم تحديث المرحلة وإبلاغ الزبائن.",
+  );
+}
+
+export async function setEta(basketId: number, _s: ActionResult, form: FormData): Promise<ActionResult> {
+  return run(
+    () =>
+      panelFetch(`${base(basketId)}/eta`, {
+        method: "POST",
+        body: { eta_from: form.get("eta_from"), eta_to: form.get("eta_to"), note: String(form.get("note") ?? "").trim() },
+      }),
+    "تم تثبيت الموعد وإبلاغ الزبائن.",
+  );
+}

@@ -34,10 +34,11 @@ export function StatCard({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm text-muted">{label}</p>
-          <p className="mt-1 truncate text-2xl font-extrabold text-brand-800 dark:text-brand-100">{value}</p>
-          {hint && <p className="mt-1 truncate text-xs text-muted">{hint}</p>}
+          {/* لا قصّ للأرقام: خط أصغر على الجوال، والرقم ينكسر لسطرين إن لزم بدل «245,...» */}
+          <p className="mt-1 break-words text-lg font-extrabold leading-tight text-brand-800 sm:text-2xl dark:text-brand-100">{value}</p>
+          {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
         </div>
-        <span className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${t.icon}`}>
+        <span className={`hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl sm:inline-flex ${t.icon}`}>
           <Icon className="h-5 w-5" aria-hidden="true" />
         </span>
       </div>
