@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+/*
+ * هوية وصلة — مأخوذة من الشعار المعتمد (wasla-brand/logo-pro/v2)
+ * تيل: #14A6B1 ← #016D77 ← #013C43   ·   أصفر: #FFC933
+ */
+@theme {
+  --color-brand-50: #f4faf9;
+  --color-brand-100: #e3f4f5;
+  --color-brand-200: #c2e7ea;
+  --color-brand-400: #14a6b1;
+  --color-brand-600: #016d77;
+  --color-brand-800: #013e45;
+  --color-brand-900: #013c43;
+  --color-gold-100: #fff6d6;
+  --color-gold-400: #ffc933;
+  --color-gold-600: #ffb800;
+
+  --font-sans: var(--font-cairo), Tahoma, Arial, sans-serif;
+}
+
+:root {
+  --background: #f4faf9;
+  --surface: #ffffff;
+  --foreground: #16302f;
+  --muted: #5a7275;
+  --border: #d7e6e7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0b1f22;
+    --surface: #10292d;
+    --foreground: #e6f3f2;
+    --muted: #9db7b9;
+    --border: #1f3d42;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
