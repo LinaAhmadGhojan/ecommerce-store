@@ -44,6 +44,22 @@ export const getCurrentUser = cache(async (): Promise<PanelUser | null> => {
   }
 });
 
+/**
+ * طلب لـ Laravel باسم المستخدم الحالي. انتهاء الجلسة أثناء الطلب ← صفحة الدخول.
+ * الأخطاء الأخرى (الخادم متوقف، 500…) تُرمى كـ ApiError لتعرضها الصفحة.
+ */
+export async function panelFetch<T>(path: string, init: Parameters<typeof apiFetch>[1] = {}): Promise<T> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login");
+
+  try {
+    return await apiFetch<T>(path, { ...init, token });
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) redirect("/login?expired=1");
+    throw e;
+  }
+}
+
 /** لصفحات اللوحة: بلا مستخدم صالح ← صفحة الدخول. */
 export async function requireUser(): Promise<PanelUser> {
   const user = await getCurrentUser();
