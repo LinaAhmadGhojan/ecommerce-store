@@ -30,14 +30,6 @@ class OverviewService
         PurchaseRequest::STATUS_RECEIVED,
     ];
 
-    private const EXPRESS_LABELS = [
-        ExpressErrandRequest::STATUS_PENDING => 'جديد',
-        ExpressErrandRequest::STATUS_ACCEPTED => 'مقبول',
-        ExpressErrandRequest::STATUS_SHOPPING => 'قيد الشراء',
-        ExpressErrandRequest::STATUS_DELIVERED => 'تم التسليم',
-        ExpressErrandRequest::STATUS_CANCELLED => 'ملغي',
-    ];
-
     public const CACHE_KEY = 'admin:overview:v1';
 
     public function forUser(User $user): array
@@ -204,7 +196,7 @@ class OverviewService
             'customer' => $e->user?->name,
             'amount_syp' => $e->quote_total_syp !== null ? (int) round((float) $e->quote_total_syp) : null,
             'status' => $e->status,
-            'status_label' => self::EXPRESS_LABELS[$e->status] ?? $e->status,
+            'status_label' => ExpressErrandRequest::STATUS_LABELS[$e->status] ?? $e->status,
             'created_at' => $e->created_at?->toIso8601String(),
         ]);
 

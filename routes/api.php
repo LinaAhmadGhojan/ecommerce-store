@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\VendorController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\V1\Admin\AuthController as V1AdminAuthController;
 use App\Http\Controllers\Api\V1\Admin\BasketController as V1AdminBasketController;
+use App\Http\Controllers\Api\V1\Admin\OrderController as V1AdminOrderController;
 use App\Http\Controllers\Api\V1\Admin\OverviewController as V1AdminOverviewController;
 use App\Http\Controllers\Api\V1\AttributeController as V1AttributeController;
 use App\Http\Controllers\Api\V1\BrandController as V1BrandController;
@@ -222,6 +223,16 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/logout', [V1AdminAuthController::class, 'logout'])->name('logout');
             Route::get('/overview', V1AdminOverviewController::class)
                 ->middleware('can:dashboard.view')->name('overview');
+
+            // الطلبات (D5) — الصلاحية حسب النوع تُفحص داخل المتحكم (orders.manage / express.manage)
+            Route::prefix('orders')->name('orders.')->group(function () {
+                Route::get('/', [V1AdminOrderController::class, 'index'])->name('index');
+                Route::get('/drivers', [V1AdminOrderController::class, 'drivers'])->name('drivers');
+                Route::get('/{type}/{id}', [V1AdminOrderController::class, 'show'])->whereIn('type', ['store', 'links', 'express'])->whereNumber('id')->name('show');
+                Route::post('/store/{id}/status', [V1AdminOrderController::class, 'updateStoreStatus'])->whereNumber('id')->name('store.status');
+                Route::post('/store/{id}/driver', [V1AdminOrderController::class, 'assignDriver'])->whereNumber('id')->name('store.driver');
+                Route::post('/express/{id}/status', [V1AdminOrderController::class, 'updateExpressStatus'])->whereNumber('id')->name('express.status');
+            });
 
             // السلال (D4)
             Route::middleware('can:baskets.manage')->prefix('baskets')->name('baskets.')->group(function () {

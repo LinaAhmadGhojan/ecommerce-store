@@ -99,6 +99,12 @@ class User extends Authenticatable
         return $this->is_active && in_array($permission, $this->panelPermissions(), true);
     }
 
+    /** طلبات مُسندة لهذا المستخدم كمندوب توصيل */
+    public function driverOrders()
+    {
+        return $this->hasMany(Order::class, 'driver_id');
+    }
+
     public function cartItems()
     {
         return $this->hasMany(CartItem::class);

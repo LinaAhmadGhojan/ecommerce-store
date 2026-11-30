@@ -17,6 +17,23 @@ class ExpressErrandRequest extends Model
 
     public const STATUS_CANCELLED = 'cancelled';
 
+    public const STATUS_LABELS = [
+        self::STATUS_PENDING => 'جديد',
+        self::STATUS_ACCEPTED => 'مقبول',
+        self::STATUS_SHOPPING => 'قيد الشراء',
+        self::STATUS_DELIVERED => 'تم التسليم',
+        self::STATUS_CANCELLED => 'ملغي',
+    ];
+
+    /** الانتقالات المسموحة من لوحة الإدارة */
+    public const TRANSITIONS = [
+        self::STATUS_PENDING => [self::STATUS_ACCEPTED, self::STATUS_CANCELLED],
+        self::STATUS_ACCEPTED => [self::STATUS_SHOPPING, self::STATUS_CANCELLED],
+        self::STATUS_SHOPPING => [self::STATUS_DELIVERED, self::STATUS_CANCELLED],
+        self::STATUS_DELIVERED => [],
+        self::STATUS_CANCELLED => [],
+    ];
+
     protected $fillable = [
         'user_id',
         'reference',

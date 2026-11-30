@@ -37,7 +37,7 @@ class PurchaseRequest extends Model
         self::STATUS_PENDING => 'طلب جديد',
         self::STATUS_UNDER_REVIEW => 'تحت المراجعة',
         self::STATUS_QUOTED => 'عرض سعر',
-        self::STATUS_CUSTOMER_APPROVED => 'Order approved',
+        self::STATUS_CUSTOMER_APPROVED => 'وافقت الزبونة',
         self::STATUS_PAID => 'مدفوع',
         self::STATUS_PURCHASING => 'قيد الشراء',
         self::STATUS_PURCHASED => 'تم الشراء',
