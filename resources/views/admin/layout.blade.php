@@ -323,6 +323,13 @@
             <main class="admin-main">
                 <div class="admin-topbar">
                     <span class="page-title">{{ $pageTitle ?? 'وصلة — لوحة التحكم' }}</span>
+                    @auth
+                        <form method="POST" action="{{ route('admin.logout') }}" class="ms-auto me-2 d-flex align-items-center gap-2">
+                            @csrf
+                            <span class="small text-muted d-none d-md-inline">{{ auth()->user()->name }}</span>
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">خروج</button>
+                        </form>
+                    @endauth
                     <div class="admin-alerts" id="adminAlerts">
                         <button type="button" class="alert-bell" id="alertBellBtn" title="الإشعارات" aria-label="الإشعارات">
                             🔔

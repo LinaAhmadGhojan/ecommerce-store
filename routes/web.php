@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AttributeController as AdminAttributeController;
+use App\Http\Controllers\Admin\AuthController as AdminAuthController;
 use App\Http\Controllers\Admin\AttributeValueController as AdminAttributeValueController;
 use App\Http\Controllers\Admin\BrandController as AdminBrandController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
@@ -67,7 +68,15 @@ Route::get('/browse', [StorefrontController::class, 'browseHub'])->name('storefr
 Route::get('/browse/{platform}', [StorefrontController::class, 'browsePlatform'])->name('storefront.browse.platform');
 Route::get('/browse/{platform}/product/{product}', [StorefrontController::class, 'browseProduct'])->name('storefront.browse.product');
 
+// دخول لوحة الإدارة — خارج المجموعة المحمية حتى يصل إليها غير المسجّل
 Route::prefix('admin')->name('admin.')->group(function () {
+    Route::get('login', [AdminAuthController::class, 'showLogin'])->name('login');
+    Route::post('login', [AdminAuthController::class, 'login'])->middleware('throttle:5,1')->name('login.submit');
+    Route::post('logout', [AdminAuthController::class, 'logout'])->name('logout');
+});
+
+// كل مسارات لوحة الإدارة: تتطلب دخولاً بحساب دوره admin
+Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(function () {
     Route::get('notifications/poll', [AdminNotificationController::class, 'poll'])->name('notifications.poll');
     Route::post('notifications/read-all', [AdminNotificationController::class, 'markAllRead'])->name('notifications.read-all');
     Route::post('notifications/{alert}/read', [AdminNotificationController::class, 'markRead'])->name('notifications.read');
