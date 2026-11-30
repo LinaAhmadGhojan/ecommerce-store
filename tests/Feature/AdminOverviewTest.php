@@ -94,10 +94,10 @@ class AdminOverviewTest extends TestCase
         ]);
     }
 
-    private function basket(string $status): void
+    private function basket(string $status, ?string $endsAt = null): void
     {
         DB::table('procurement_batches')->insert([
-            'reference' => 'B-'.uniqid(), 'title' => 'سلة', 'status' => $status,
+            'reference' => 'B-'.uniqid(), 'title' => 'سلة', 'status' => $status, 'ends_at' => $endsAt,
             'created_at' => now(), 'updated_at' => now(),
         ]);
     }
@@ -123,9 +123,9 @@ class AdminOverviewTest extends TestCase
         $this->express('pending', $now);
         $this->express('pending', now()->subHours(3)->toDateTimeString());
 
-        // سلال: 2 مفتوحة + 1 بالشحن + 1 مغلقة
-        $this->basket('open');
-        $this->basket('open');
+        // سلال: 2 مفتوحة (واحدة انتهى موعدها) + 1 بالشحن + 1 مغلقة
+        $this->basket('open', now()->subDays(2)->toDateString());
+        $this->basket('open', now()->addDays(3)->toDateString());
         $this->basket('shipped');
         $this->basket('closed');
     }
@@ -155,7 +155,7 @@ class AdminOverviewTest extends TestCase
         $this->assertSame(2, $todo['payments_to_confirm']);   // دفعة رابط + إيصال متجر
         $this->assertSame(2, $todo['new_store_orders']);
         $this->assertSame(2, $todo['new_express']);
-        $this->assertSame(1, $todo['baskets_shipped']);
+        $this->assertSame(1, $todo['baskets_overdue']);
 
         $this->assertCount(8, $res->json('recent'));
         $dates = collect($res->json('recent'))->pluck('created_at')->all();

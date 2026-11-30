@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\VendorController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\V1\Admin\AuthController as V1AdminAuthController;
+use App\Http\Controllers\Api\V1\Admin\BasketController as V1AdminBasketController;
 use App\Http\Controllers\Api\V1\Admin\OverviewController as V1AdminOverviewController;
 use App\Http\Controllers\Api\V1\AttributeController as V1AttributeController;
 use App\Http\Controllers\Api\V1\BrandController as V1BrandController;
@@ -221,6 +222,24 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/logout', [V1AdminAuthController::class, 'logout'])->name('logout');
             Route::get('/overview', V1AdminOverviewController::class)
                 ->middleware('can:dashboard.view')->name('overview');
+
+            // السلال (D4)
+            Route::middleware('can:baskets.manage')->prefix('baskets')->name('baskets.')->group(function () {
+                Route::get('/', [V1AdminBasketController::class, 'index'])->name('index');
+                Route::post('/', [V1AdminBasketController::class, 'store'])->name('store');
+                Route::get('/customers/search', [V1AdminBasketController::class, 'searchCustomers'])->name('customers.search');
+                Route::get('/{basket}', [V1AdminBasketController::class, 'show'])->whereNumber('basket')->name('show');
+                Route::patch('/{basket}', [V1AdminBasketController::class, 'update'])->whereNumber('basket')->name('update');
+                Route::post('/{basket}/customers', [V1AdminBasketController::class, 'addCustomer'])->name('customers.add');
+                Route::delete('/{basket}/customers/{purchaseRequest}', [V1AdminBasketController::class, 'removeCustomer'])->name('customers.remove');
+                Route::post('/{basket}/customers/{purchaseRequest}/items', [V1AdminBasketController::class, 'addItem'])->name('items.add');
+                Route::post('/{basket}/customers/{purchaseRequest}/payments', [V1AdminBasketController::class, 'recordPayment'])->name('payments.add');
+                Route::post('/{basket}/items/{item}', [V1AdminBasketController::class, 'updateItem'])->name('items.update'); // POST لأن الطلب قد يحمل صورة
+                Route::delete('/{basket}/items/{item}', [V1AdminBasketController::class, 'removeItem'])->name('items.remove');
+                Route::post('/{basket}/close', [V1AdminBasketController::class, 'close'])->name('close');
+                Route::post('/{basket}/stages', [V1AdminBasketController::class, 'advanceStage'])->name('stages');
+                Route::post('/{basket}/eta', [V1AdminBasketController::class, 'setEta'])->name('eta');
+            });
         });
     });
 });

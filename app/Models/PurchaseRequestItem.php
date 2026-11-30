@@ -20,11 +20,27 @@ class PurchaseRequestItem extends Model
         'shipping_fee',
         'final_price',
         'final_price_syp',
+        'image_path',
+        'size',
+        'color',
+        'kind',
+        'price_aed',
+        'shipping_share_aed',
+        'sort_status',
     ];
 
     protected $casts = [
         'variant_data' => 'array',
+        'quantity' => 'integer',
+        'price_aed' => 'float',
+        'shipping_share_aed' => 'float',
+        'final_price' => 'float',
+        'final_price_syp' => 'float',
     ];
+
+    public const KIND_PRODUCT = 'product';
+
+    public const KIND_ACCESSORY = 'accessory';
 
     public function purchaseRequest()
     {
