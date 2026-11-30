@@ -36,9 +36,31 @@ class OrderItem extends Model
         return $this->belongsTo(Order::class);
     }
 
+    /** المنتج حتى لو أُخفي (حذف ناعم) — حتى تبقى الطلبات القديمة كاملة. */
     public function product()
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(Product::class)->withTrashed();
+    }
+
+    /**
+     * نسخة ثابتة من بيانات المنتج لحظة الطلب (الصورة، اللون/المقاس، رقم SKU).
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function localSnapshot(?Product $product, ?ProductVariant $variant): ?array
+    {
+        if (! $product) {
+            return null;
+        }
+
+        $option = trim(implode(': ', array_filter([$variant?->option_name, $variant?->option_value])));
+
+        return array_filter([
+            'image' => $product->image,
+            'variant' => $option !== '' ? $option : null,
+            'sku' => $variant?->sku,
+            'snapshot_at' => now()->toIso8601String(),
+        ], fn ($v) => $v !== null);
     }
 
     public function variant()

@@ -4,10 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
 {
     use HasFactory;
+    // «حذف» المنتج من اللوحة يخفيه فقط؛ يبقى في قاعدة البيانات حتى لا تنكسر الطلبات القديمة.
+    use SoftDeletes;
 
     protected $fillable = [
         'vendor_id',

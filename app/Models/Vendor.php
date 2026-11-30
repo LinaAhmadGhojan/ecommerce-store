@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Models\City;
 use App\Models\Country;
 use App\Models\StoreDocument;
@@ -14,6 +15,8 @@ use App\Models\StoreWorkingHour;
 class Vendor extends Model
 {
     use HasFactory;
+    // «حذف» المتجر يخفيه فقط؛ طلباته ومنتجاته وسجله المالي تبقى.
+    use SoftDeletes;
 
     protected $table = 'stores';
 
