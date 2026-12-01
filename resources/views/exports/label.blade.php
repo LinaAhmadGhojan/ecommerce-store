@@ -1,0 +1,78 @@
+@php
+    // نفس قياسات مولّد الليبل (كانفاس 812×1218 بكسل = 100×150 مم)
+    $mm = fn ($px) => round($px * 100 / 812, 2).'mm';
+    $pt = fn ($px) => round($px * 0.3488, 1).'pt';
+    $n = fn ($v) => number_format((int) $v);
+    $full = $r['balance'] <= 0 && $r['due'] > 0;
+
+    $bag = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="240 150 520 560"><path d="M385 300 C385 150 615 150 615 300" fill="none" stroke="#fff" stroke-width="46" stroke-linecap="round"/><path d="M315 285 H685 a36 36 0 0 1 36 33 L748 520 C752 560 735 590 700 600 H590 L500 700 L410 600 H300 C265 590 248 560 252 520 L279 318 a36 36 0 0 1 36 -33 Z" fill="#fff"/><path d="M408 445 L474 511 L598 377" fill="none" stroke="#FFC933" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    $cells = '';
+    foreach ($qr as $y => $line) {
+        foreach (str_split($line) as $x => $c) {
+            if ($c === '1') { $cells .= "<rect x=\"$x\" y=\"$y\" width=\"1.02\" height=\"1.02\"/>"; }
+        }
+    }
+    $qrSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '.count($qr).' '.count($qr).'" fill="#016D77">'.$cells.'</svg>';
+    $tick = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 38"><rect width="38" height="38" rx="9" fill="#016D77"/><path d="M7 19 L16 28 L30 9" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    $box = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 38"><rect x="2" y="2" width="34" height="34" rx="8" fill="none" stroke="#016D77" stroke-width="4"/></svg>';
+    $uri = fn ($svg) => 'data:image/svg+xml;base64,'.base64_encode($svg);
+
+    $rows = [
+        ['الاسم', $r['name'], false],
+        ['الهاتف', $r['phone'], true],
+        ['الاستلام', $r['pickup'], false],
+        ['القطع', $r['pieces'].' قطعة', false],
+        ['ملاحظات', $r['note'], false],
+    ];
+    $abs = fn ($x, $y, $w, $h) => "position:absolute;left:{$mm($x)};top:{$mm($y)};width:{$mm($w)};height:{$mm($h)};";
+@endphp
+<html dir="rtl"><head><style>
+    body { font-family: cairo; color: #013E45; background: #F7FCFB; }
+    div { direction: rtl; }
+    .num { font-family: mont; direction: ltr; }
+</style></head><body>
+
+{{-- الرأس --}}
+<div style="{{ $abs(30, 30, 752, 140) }} border-radius: {{ $mm(26) }}; background: linear-gradient(135deg, #12A0AB 0%, #016D77 55%, #013E45 100%);"></div>
+<div style="{{ $abs(655, 52, 95, 100) }}"><img src="{{ $uri($bag) }}" style="width: {{ $mm(95) }}; height: {{ $mm(100) }};"></div>
+<div style="{{ $abs(420, 40, 216, 120) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(88) }}; color: #fff; line-height: 1.1;">وصلة</div>
+<div style="{{ $abs(62, 70, 300, 34) }} text-align: left; color: #fff; font-size: {{ $pt(25) }};" class="num"><bdo dir="ltr">@wasla.store.sy</bdo></div>
+<div style="{{ $abs(62, 104, 300, 34) }} text-align: left; color: #fff; font-size: {{ $pt(25) }};" class="num"><bdo dir="ltr">+963 939 052 948</bdo></div>
+
+{{-- رقم الطلب والتاريخ --}}
+<div style="{{ $abs(330, 190, 452, 50) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(34) }};">رقم الطلب: <span class="num" style="font-size: {{ $pt(30) }};"><bdo dir="ltr">{{ $r['no'] }}</bdo></span></div>
+<div style="{{ $abs(30, 190, 300, 50) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(34) }};">التاريخ: <span class="num" style="font-size: {{ $pt(24) }};"><bdo dir="ltr">{{ $date }}</bdo></span></div>
+<div style="{{ $abs(30, 240, 752, 3) }} background: #016D77;"></div>
+
+{{-- المستلمة --}}
+<div style="{{ $abs(30, 258, 752, 454) }} background: #fff; border: {{ $mm(5) }} solid #016D77; border-radius: {{ $mm(26) }};"></div>
+<div style="{{ $abs(400, 280, 349, 56) }} background: #FFC933; border-radius: {{ $mm(14) }}; text-align: center; font-family: cairoblack; font-size: {{ $pt(34) }}; line-height: 1.5;">إلى: المستلمة / المستلم</div>
+@foreach ($rows as $i => [$label, $value, $isNum])
+    @php($top = 340 + $i * 70)
+    <div style="{{ $abs(600, $top + 8, 149, 56) }} text-align: right; font-weight: bold; font-size: {{ $pt(32) }};">{{ $label }}</div>
+    <div style="{{ $abs(63, $top + 6, 524, 54) }} text-align: right; font-weight: bold; font-size: {{ $pt(mb_strlen((string) $value) > 28 ? 24 : 32) }}; overflow: hidden;" @class(['num' => $isNum])>@if ($isNum)<bdo dir="ltr">{{ $value }}</bdo>@else{{ $value }}@endif</div>
+    <div style="{{ $abs(63, $top + 62, 524, 3) }} background: #016D77;"></div>
+@endforeach
+
+{{-- المبلغ --}}
+<div style="{{ $abs(30, 728, 752, 194) }} background: #fff; border: {{ $mm(5) }} solid #016D77; border-radius: {{ $mm(26) }};"></div>
+@foreach ([['المبلغ الكلي', $r['due']], ['المدفوع', $r['paid']]] as $i => [$label, $amount])
+    @php($right = 749 - $i * 351)
+    <div style="{{ $abs($right - 335, 742, 335, 44) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(30) }};">{{ $label }}</div>
+    <div style="{{ $abs($right - 335, 790, 335, 58) }} border: {{ $mm($i === 0 ? 4 : 3) }} solid #016D77; border-radius: {{ $mm(14) }}; {{ $i === 0 ? 'background: #FFEEB9;' : '' }} text-align: center; font-family: cairoblack; font-size: {{ $pt(30) }}; line-height: 1.45;">{{ $n($amount) }} ل.س</div>
+@endforeach
+<div style="{{ $abs(711, 868, 38, 38) }}"><img src="{{ $uri($full ? $tick : $box) }}" style="width: {{ $mm(38) }}; height: {{ $mm(38) }};"></div>
+<div style="{{ $abs(470, 860, 230, 50) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(34) }};">مدفوع كامل</div>
+<div style="{{ $abs(368, 868, 38, 38) }}"><img src="{{ $uri($full ? $box : $tick) }}" style="width: {{ $mm(38) }}; height: {{ $mm(38) }};"></div>
+<div style="{{ $abs(40, 860, 316, 50) }} text-align: right; font-family: cairoblack; font-size: {{ $pt($full ? 34 : 30) }};">{{ $full ? 'دفع عند الاستلام' : 'الباقي '.$n($r['balance']) }}</div>
+
+{{-- الفوتر --}}
+<div style="{{ $abs(30, 940, 752, 248) }} background: #016D77; border-radius: {{ $mm(26) }};"></div>
+<div style="{{ $abs(62, 970, 188, 188) }} background: #fff; border-radius: {{ $mm(16) }};"></div>
+<div style="{{ $abs(74, 982, 164, 164) }}"><img src="{{ $uri($qrSvg) }}" style="width: {{ $mm(164) }}; height: {{ $mm(164) }};"></div>
+<div style="{{ $abs(270, 985, 480, 60) }} text-align: right; color: #fff; font-family: cairoblack; font-size: {{ $pt(44) }};">شكراً لثقتك بوصلة</div>
+<div style="{{ $abs(270, 1045, 480, 42) }} text-align: right; color: #fff; font-weight: bold; font-size: {{ $pt(27) }};">صوّري طلبك وعملي منشن</div>
+<div style="{{ $abs(270, 1088, 480, 40) }} text-align: right; color: #fff; font-size: {{ $pt(28) }};" class="num"><bdo dir="ltr">@wasla.store.sy</bdo></div>
+<div style="{{ $abs(270, 1128, 480, 42) }} text-align: right; color: #fff; font-weight: bold; font-size: {{ $pt(27) }};">فيسبوك: وصلة شي ان</div>
+
+</body></html>

@@ -9,12 +9,14 @@ use App\Models\PurchaseRequestItem;
 use App\Models\ShipmentStage;
 use App\Models\User;
 use App\Services\Baskets\BasketCalculator;
+use App\Services\Baskets\BasketExport;
 use App\Services\Baskets\BasketService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** /api/v1/admin/baskets — شاشة السلال (D4.2). */
 class BasketController extends Controller
@@ -264,6 +266,27 @@ class BasketController extends Controller
     }
 
     // ── تجهيز الرد ────────────────────────────────────
+
+    /** GET /baskets/{basket}/export/sheet — ورقة الفرز PDF */
+    public function exportSheet(ProcurementBatch $basket, BasketExport $export): BinaryFileResponse
+    {
+        return $this->download($export->sheet($basket));
+    }
+
+    /** GET /baskets/{basket}/export/labels?customer= — ليبلات الزبائن PDF (كلهن أو وحدة) */
+    public function exportLabels(Request $request, ProcurementBatch $basket, BasketExport $export): BinaryFileResponse
+    {
+        $customer = $request->integer('customer') ?: null;
+
+        return $this->download($export->labels($basket, $customer));
+    }
+
+    private function download(array $file): BinaryFileResponse
+    {
+        BasketExport::cleanup();
+
+        return response()->download($file['path'], $file['name'], ['Content-Type' => 'application/pdf'])->deleteFileAfterSend();
+    }
 
     private function basketRow(ProcurementBatch $b, $stages): array
     {
