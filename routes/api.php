@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\VendorController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\V1\Admin\AuthController as V1AdminAuthController;
 use App\Http\Controllers\Api\V1\Admin\BasketController as V1AdminBasketController;
+use App\Http\Controllers\Api\V1\Admin\DeliveryBoardController as V1AdminDeliveryBoardController;
 use App\Http\Controllers\Api\V1\Admin\OrderController as V1AdminOrderController;
 use App\Http\Controllers\Api\V1\Admin\OverviewController as V1AdminOverviewController;
 use App\Http\Controllers\Api\V1\AttributeController as V1AttributeController;
@@ -223,6 +224,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/logout', [V1AdminAuthController::class, 'logout'])->name('logout');
             Route::get('/overview', V1AdminOverviewController::class)
                 ->middleware('can:dashboard.view')->name('overview');
+
+            // لوحة التوصيل (D5)
+            Route::get('/delivery', V1AdminDeliveryBoardController::class)->middleware('can:delivery.manage')->name('delivery');
 
             // الطلبات (D5) — الصلاحية حسب النوع تُفحص داخل المتحكم (orders.manage / express.manage)
             Route::prefix('orders')->name('orders.')->group(function () {
