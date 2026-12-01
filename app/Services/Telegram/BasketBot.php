@@ -37,6 +37,19 @@ class BasketBot
 
     public const BTN_SKIP = 'تخطي';
 
+    public const BTN_CLOSE = '🔒 تسكير السلة';
+
+    public const BTN_CONFIRM_CLOSE = '✅ نعم، سكّري';
+
+    public const BTN_SUMMARY = '📊 ملخص اليوم';
+
+    public const BTN_CHANNEL = '📢 ربط قناة الفرز';
+
+    public const NEW_CUSTOMER_PREFIX = '➕ جديدة: ';
+
+    /** الموظفة الحالية (لأزرار القائمة حسب الصلاحية) */
+    private ?User $actor = null;
+
     public function __construct(
         private TelegramClient $tg,
         private BasketService $baskets,
@@ -69,6 +82,7 @@ class BasketBot
                 return;
             }
 
+            $this->actor = $user;
             $this->route($chatId, $user, $msg);
         } catch (\Throwable $e) {
             Log::error('telegram.bot_error', ['chat' => $chatId, 'error' => $e->getMessage()]);
@@ -102,6 +116,27 @@ class BasketBot
 
             return;
         }
+        if ($text === self::BTN_SUMMARY) {
+            $this->tg->send($chatId, $this->dailySummary($user), $this->menu());
+
+            return;
+        }
+        if ($text === self::BTN_CLOSE) {
+            $this->startClose($chatId);
+
+            return;
+        }
+        if ($text === self::BTN_CHANNEL) {
+            if (! $user->isAdmin()) {
+                $this->tg->send($chatId, 'ربط القناة للمديرة فقط.', $this->menu());
+
+                return;
+            }
+            $this->save($chatId, ['step' => 'link_channel', 'items' => []]);
+            $this->tg->send($chatId, "1. ضيفي البوت <b>أدمن</b> على قناة الفرز (مع صلاحية النشر)\n2. اعملي <b>تحويل (Forward)</b> لأي منشور من القناة لهون\n\nوأنا بربطها لحالي ✨", $this->cancelOnly());
+
+            return;
+        }
         if ($text === self::BTN_NEW) {
             $this->discard($state);
             $this->save($chatId, ['step' => 'who', 'items' => []]);
@@ -128,6 +163,10 @@ class BasketBot
 
         // ── خطوة بخطوة ──
         match ($step) {
+            'choose' => $this->onChoose($chatId, $user, $state, $text),
+            'link_channel' => $this->onLinkChannel($chatId, $msg),
+            'close_cartons' => $this->onCloseCartons($chatId, $text),
+            'close_confirm' => $this->onCloseConfirm($chatId, $user, $text),
             'who' => $this->onWho($chatId, $state, $text),
             'name' => $this->onName($chatId, $state, $text),
             'phone' => $this->onPhone($chatId, $state, $text),
@@ -151,8 +190,37 @@ class BasketBot
             $paths = array_merge($album['pending'] ?? [], $paths);
         }
 
+        $fromChannel = $this->forwardedChatId($msg);
+        $post['skip_team'] = $fromChannel !== null && (string) $fromChannel === (string) app(TeamChannel::class)->chatId();
+
+        // الرقم أولاً، ثم الاسم: زبونة وحدة ← هي، أكثر ← اختاري، ولا وحدة ← جديدة
+        if (! $post['phone']) {
+            $matches = app(CustomerFinder::class)->byName($post['name']);
+            if ($matches->count() > 1) {
+                $this->askChoice($chatId, $matches, $post['name'], ['mode' => 'post', 'post' => $post, 'paths' => $paths, 'group' => $group]);
+
+                return;
+            }
+            if ($matches->count() === 1) {
+                $this->finalizePost($chatId, $user, $post, $paths, $group, $matches->first());
+
+                return;
+            }
+        }
+
+        $this->finalizePost($chatId, $user, $post, $paths, $group, null);
+    }
+
+    private function finalizePost(int $chatId, User $user, array $post, array $paths, ?string $group, ?User $customer): void
+    {
+        // صور الألبوم التي وصلت أثناء الاختيار
+        if ($group) {
+            $album = Cache::pull($this->albumKey($chatId, $group), []);
+            $paths = array_merge($paths, $album['pending'] ?? []);
+        }
+
         $basket = $this->openBasket($user);
-        $customer = $this->findOrCreateCustomer($basket, $post['name'], $post['phone']);
+        $customer ??= $this->baskets->quickCustomer($post['name'], $post['phone']);
 
         try {
             $pr = $this->baskets->addCustomer(
@@ -163,7 +231,7 @@ class BasketBot
                 ['agreed_total_syp' => $post['total_syp'], 'pickup_location' => $post['pickup']],
             );
         } catch (ValidationException $e) {
-            $this->tg->send($chatId, '⚠️ '.collect($e->errors())->flatten()->first());
+            $this->tg->send($chatId, '⚠️ '.collect($e->errors())->flatten()->first(), $this->menu());
 
             return;
         }
@@ -183,7 +251,227 @@ class BasketBot
             }
         }
 
-        $this->confirmAdded($chatId, $user, $basket, $pr, $customer, $post['pickup'], $depositNote);
+        $this->confirmAdded($chatId, $user, $basket, $pr, $customer, $post['pickup'], $depositNote, ! empty($post['skip_team']));
+    }
+
+    /** أكثر من زبونة بنفس الاسم: أزرار باسم كل وحدة ورقمها + «جديدة» */
+    private function askChoice(int $chatId, $matches, string $name, array $pending): void
+    {
+        $options = $matches->mapWithKeys(fn (User $u) => [$this->optionLabel($u) => $u->id])->all();
+        $this->save($chatId, ['step' => 'choose', 'items' => [], 'options' => $options, 'name' => $name] + $pending);
+
+        $rows = collect(array_keys($options))->map(fn ($l) => [['text' => $l]])->all();
+        $rows[] = [['text' => self::NEW_CUSTOMER_PREFIX.$name]];
+        $rows[] = [['text' => self::BTN_CANCEL]];
+
+        $this->tg->send($chatId, "في أكثر من زبونة باسم <b>{$name}</b> — مين المقصودة؟", ['keyboard' => $rows, 'resize_keyboard' => true]);
+    }
+
+    private function onChoose(int $chatId, User $user, array $state, string $text): void
+    {
+        $customer = null;
+        if (isset($state['options'][$text])) {
+            $customer = User::find($state['options'][$text]);
+        } elseif (! str_starts_with($text, self::NEW_CUSTOMER_PREFIX)) {
+            $this->tg->send($chatId, 'اختاري من الأزرار تحت 👇');
+
+            return;
+        }
+
+        $this->forget($chatId);
+
+        if (($state['mode'] ?? '') === 'post') {
+            $this->finalizePost($chatId, $user, $state['post'], $state['paths'] ?? [], $state['group'] ?? null, $customer);
+
+            return;
+        }
+
+        // خطوة بخطوة
+        $customer
+            ? $this->toItems($chatId, ['step' => 'items', 'items' => [], 'customer_id' => $customer->id, 'name' => $customer->name])
+            : $this->askPhone($chatId, ['step' => 'phone', 'items' => [], 'name' => $state['name']]);
+    }
+
+    private function optionLabel(User $u): string
+    {
+        return $u->name.' · '.($u->phone ?: 'بلا رقم').' #'.$u->id;
+    }
+
+    private function forwardedChatId(array $msg): int|string|null
+    {
+        return $msg['forward_origin']['chat']['id'] ?? $msg['forward_from_chat']['id'] ?? null;
+    }
+
+    // ── ربط قناة الفرز ────────────────────────────────
+
+    private function onLinkChannel(int $chatId, array $msg): void
+    {
+        $channelId = $this->forwardedChatId($msg);
+        $title = $msg['forward_origin']['chat']['title'] ?? $msg['forward_from_chat']['title'] ?? null;
+        if (! $channelId) {
+            $this->tg->send($chatId, 'لازم <b>تحويل (Forward)</b> لمنشور من القناة نفسها، مش نسخ.');
+
+            return;
+        }
+
+        try {
+            $me = $this->tg->call('getMe')['result']['id'] ?? null;
+            $member = $this->tg->call('getChatMember', ['chat_id' => $channelId, 'user_id' => $me])['result']['status'] ?? null;
+        } catch (\Throwable) {
+            $member = null;
+        }
+        if (! in_array($member, ['administrator', 'creator'], true)) {
+            $this->tg->send($chatId, '⚠️ البوت مو أدمن بهالقناة. ضيفيه أدمن مع صلاحية النشر، وابعتي التحويل مرة ثانية.');
+
+            return;
+        }
+
+        try {
+            $this->tg->send($channelId, '✅ البوت مربوط بقناة الفرز — كل زبونة بتنضاف وكل سلة بتتسكّر رح تنزل هون.');
+        } catch (\Throwable) {
+            $this->tg->send($chatId, '⚠️ ما قدرت أنشر بالقناة — تأكدي من صلاحية النشر للبوت.');
+
+            return;
+        }
+
+        app(\App\Services\Admin\PanelSettings::class)->setTelegramChannel($channelId, $title);
+        $this->forget($chatId);
+        $this->tg->send($chatId, '✅ انربطت قناة الفرز'.($title ? " «{$title}»" : '').'. بعتّ فيها رسالة تجربة.', $this->menu());
+    }
+
+    // ── تسكير السلة ───────────────────────────────────
+
+    private function startClose(int $chatId): void
+    {
+        $basket = ProcurementBatch::where('status', ProcurementBatch::STATUS_OPEN)->latest('id')->first();
+        if (! $basket) {
+            $this->tg->send($chatId, 'ما في سلة مفتوحة.', $this->menu());
+
+            return;
+        }
+        $s = $this->calculator->calculate($basket)['summary'];
+        if ($s['pieces'] === 0) {
+            $this->tg->send($chatId, 'السلة فاضية — ما في شي ينسكّر.', $this->menu());
+
+            return;
+        }
+
+        if (! $basket->cartons_count) {
+            $hint = $s['suggested_cartons'] ? " (اقتراح: {$s['suggested_cartons']['min']}–{$s['suggested_cartons']['max']})" : '';
+            $this->save($chatId, ['step' => 'close_cartons', 'items' => [], 'basket' => $basket->id]);
+            $this->tg->send($chatId, "كم <b>كرتون</b> بهالسلة؟{$hint}", $this->cancelOnly());
+
+            return;
+        }
+
+        $this->askCloseConfirm($chatId, $basket);
+    }
+
+    private function onCloseCartons(int $chatId, string $text): void
+    {
+        $n = (int) preg_replace('/\D+/', '', strtr($text, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
+        if ($n < 1 || $n > 200) {
+            $this->tg->send($chatId, 'اكتبي عدد الكراتين رقماً، مثلاً <code>2</code>.');
+
+            return;
+        }
+        $basket = ProcurementBatch::where('status', ProcurementBatch::STATUS_OPEN)->latest('id')->firstOrFail();
+        $this->baskets->update($basket, ['cartons_count' => $n]);
+        $this->askCloseConfirm($chatId, $basket->fresh());
+    }
+
+    private function askCloseConfirm(int $chatId, ProcurementBatch $basket): void
+    {
+        $s = $this->calculator->calculate($basket)['summary'];
+        $warn = [];
+        if ($s['unpriced_items']) {
+            $warn[] = "⚠️ {$s['unpriced_items']} صورة بلا سعر";
+        }
+        if ($s['customers_without_deposit']) {
+            $warn[] = "⚠️ {$s['customers_without_deposit']} زبونة دفعت أقل من العربون";
+        }
+
+        $this->save($chatId, ['step' => 'close_confirm', 'items' => [], 'basket' => $basket->id]);
+        $this->tg->send($chatId,
+            "🔒 تسكير <b>{$basket->title}</b>؟\n\n".
+            "الزبائن: {$s['customers']} · الصور: {$s['pieces']} · الكراتين: {$s['cartons_count']}\n".
+            'طلبية شي إن: '.number_format($s['total_aed'], 2)." د.إ\n".
+            'المطلوب من الزبائن: '.number_format($s['due_syp'])." ل.س\n".
+            'الباقي عليهن: <b>'.number_format($s['balance_syp']).' ل.س</b>'.
+            ($warn ? "\n\n".implode("\n", $warn) : '').
+            "\n\nبعد التسكير بيوصل لكل زبونة إشعار بالباقي والموعد، وبتنفتح سلة جديدة.",
+            ['keyboard' => [[['text' => self::BTN_CONFIRM_CLOSE]], [['text' => self::BTN_CANCEL]]], 'resize_keyboard' => true],
+        );
+    }
+
+    private function onCloseConfirm(int $chatId, User $user, string $text): void
+    {
+        if ($text !== self::BTN_CONFIRM_CLOSE) {
+            $this->tg->send($chatId, 'اضغطي «'.self::BTN_CONFIRM_CLOSE.'» أو «'.self::BTN_CANCEL.'».');
+
+            return;
+        }
+        $this->forget($chatId);
+
+        $basket = ProcurementBatch::where('status', ProcurementBatch::STATUS_OPEN)->latest('id')->first();
+        if (! $basket) {
+            $this->tg->send($chatId, 'السلة متسكّرة أصلاً.', $this->menu());
+
+            return;
+        }
+
+        try {
+            $result = $this->baskets->close($basket, $user);
+        } catch (ValidationException $e) {
+            $this->tg->send($chatId, '⚠️ '.collect($e->errors())->flatten()->first(), $this->menu());
+
+            return;
+        }
+
+        $this->audit($user, 'telegram.baskets.close', $basket->id, ['title' => $basket->title]);
+        $closed = $result['basket'];
+        $eta = $closed->eta_from ? \App\Services\Baskets\BasketService::arabicRange($closed->eta_from, $closed->eta_to ?? $closed->eta_from) : '—';
+        $this->tg->send($chatId, "✅ تسكّرت <b>{$closed->title}</b>\nالتسليم المتوقع: {$eta}\nانبعت إشعار لكل الزبائن، وانفتحت «{$result['next']->title}» للطلبات الجاية.", $this->menu());
+    }
+
+    // ── ملخص اليوم (لوحة مختصرة) ─────────────────────
+
+    private function dailySummary(User $user): string
+    {
+        $o = app(\App\Services\Admin\OverviewService::class)->forUser($user);
+        $st = $o['stats'];
+        $lines = ['📊 <b>ملخص اليوم</b>'];
+
+        if ($st['orders_today']) {
+            $t = $st['orders_today'];
+            $lines[] = "🛒 طلبات اليوم: <b>{$t['total']}</b> (متجر {$t['store']} · روابط {$t['links']} · إكسبرس {$t['express']})";
+        }
+        if ($st['open_baskets'] !== null) {
+            $lines[] = "🧺 سلال مفتوحة: <b>{$st['open_baskets']}</b>";
+        }
+        if ($st['customer_balance_syp'] !== null) {
+            $lines[] = '💰 باقٍ على الزبائن: <b>'.number_format($st['customer_balance_syp']).' ل.س</b>';
+        }
+        if ($st['late']) {
+            $lines[] = ($st['late']['total'] > 0 ? '🔴' : '🟢')." متأخرة: <b>{$st['late']['total']}</b>";
+        }
+
+        $lines[] = '';
+        if ($o['todo']) {
+            $lines[] = '<b>المطلوب منك الآن:</b>';
+            foreach ($o['todo'] as $t) {
+                $lines[] = "• {$t['label']}: <b>{$t['count']}</b>";
+            }
+        } else {
+            $lines[] = '✅ ما في شي بينتظرك الآن';
+        }
+
+        if ($user->hasPanelPermission('baskets.manage')) {
+            $lines[] = '';
+            $lines[] = $this->basketSummary();
+        }
+
+        return implode("\n", $lines);
     }
 
     /** صورة من ألبوم: تُضاف لزبونة المنشور، أو تنتظر وصول النص */
@@ -233,8 +521,28 @@ class BasketBot
             return;
         }
 
-        $this->save($chatId, ['step' => 'phone', 'name' => mb_substr($text, 0, 120)] + $state);
-        $this->tg->send($chatId, 'ورقم <b>هاتفها</b>؟', ['keyboard' => [[['text' => self::BTN_SKIP], ['text' => self::BTN_CANCEL]]], 'resize_keyboard' => true]);
+        // بحث بالاسم: وحدة ← هي، أكثر ← اختاري، ولا وحدة ← زبونة جديدة (نسأل الرقم)
+        $name = mb_substr($text, 0, 120);
+        $matches = app(CustomerFinder::class)->byName($name);
+        if ($matches->count() === 1) {
+            $u = $matches->first();
+            $this->toItems($chatId, $state + ['customer_id' => $u->id, 'name' => $u->name]);
+
+            return;
+        }
+        if ($matches->count() > 1) {
+            $this->askChoice($chatId, $matches, $name, ['mode' => 'guided']);
+
+            return;
+        }
+
+        $this->askPhone($chatId, ['step' => 'phone', 'name' => $name] + $state);
+    }
+
+    private function askPhone(int $chatId, array $state): void
+    {
+        $this->save($chatId, $state);
+        $this->tg->send($chatId, "زبونة جديدة 🌟 <b>{$state['name']}</b>\nورقم <b>هاتفها</b>؟", ['keyboard' => [[['text' => self::BTN_SKIP], ['text' => self::BTN_CANCEL]]], 'resize_keyboard' => true]);
     }
 
     private function onName(int $chatId, array $state, string $text): void
@@ -342,7 +650,7 @@ class BasketBot
         try {
             $customer = isset($state['customer_id'])
                 ? User::findOrFail($state['customer_id'])
-                : $this->findOrCreateCustomer($basket, $state['name'], $state['phone'] ?? null);
+                : $this->baskets->quickCustomer($state['name'], $state['phone'] ?? null);
 
             $pr = $this->baskets->addCustomer($basket, $customer, $state['items'], 'من تلغرام · '.$user->name, ['agreed_total_syp' => $total]);
         } catch (ValidationException $e) {
@@ -357,7 +665,7 @@ class BasketBot
 
     // ── مشترك ─────────────────────────────────────────
 
-    private function confirmAdded(int $chatId, User $user, ProcurementBatch $basket, PurchaseRequest $pr, User $customer, ?string $pickup, string $extra): void
+    private function confirmAdded(int $chatId, User $user, ProcurementBatch $basket, PurchaseRequest $pr, User $customer, ?string $pickup, string $extra, bool $skipTeam = false): void
     {
         $c = $this->calculator->calculate($basket->fresh())['customers'][$pr->id] ?? null;
 
@@ -376,30 +684,15 @@ class BasketBot
         $this->tg->send($chatId, implode("\n", $lines).$extra, $this->menu());
 
         $this->audit($user, 'telegram.baskets.customers.add', $basket->id, ['customer' => $customer->name, 'pieces' => $c['pieces'] ?? null, 'amount_syp' => $c['due_syp'] ?? null]);
-        $this->team->customerAdded($basket, $pr->fresh(), $user);
+        if (! $skipTeam) {
+            $this->team->customerAdded($basket, $pr->fresh(), $user); // منشور محوَّل من قناة الفرز نفسها لا يُعاد نشره فيها
+        }
     }
 
     private function openBasket(User $user): ProcurementBatch
     {
         return ProcurementBatch::where('status', ProcurementBatch::STATUS_OPEN)->latest('id')->first()
             ?? $this->baskets->create([], $user);
-    }
-
-    /**
-     * بالرقم: الزبونة المسجّلة. بلا رقم: نفس الاسم في السلة المفتوحة نفسها (طلب ثانٍ لها)، وإلا زبونة جديدة.
-     */
-    private function findOrCreateCustomer(ProcurementBatch $basket, string $name, ?string $phone): User
-    {
-        if (! $phone) {
-            $same = PurchaseRequest::where('procurement_batch_id', $basket->id)
-                ->whereHas('customer', fn ($q) => $q->where('name', $name))
-                ->with('customer')->first();
-            if ($same) {
-                return $same->customer;
-            }
-        }
-
-        return $this->baskets->quickCustomer($name, $phone);
     }
 
     private function download(array $msg): string
@@ -432,7 +725,8 @@ class BasketBot
             "<code>الاسم وعد المطلق\nالسعر 122 الف\nالعربون 50 الف\nمكان الاستلام انخل</code>\n".
             "(أو اعملي «تحويل» لمنشور من القناة)\n\n".
             '<b>أو خطوة بخطوة:</b> «'.self::BTN_NEW.'» ← الاسم أو الرقم ← الصور ← «'.self::BTN_DONE."» ← المجموع.\n\n".
-            'الباقي بيتحسب لحاله، والعربون بينسجّل دفعة (اكتبي «شام كاش» جنبه إذا انبعت عليه).';
+            'الباقي بيتحسب لحاله، والعربون بينسجّل دفعة (اكتبي «شام كاش» جنبه إذا انبعت عليه).'.
+            "\n\nبلا رقم؟ بدوّر على الزبونة بالاسم. «".self::BTN_SUMMARY.'» لأرقام اليوم، و«'.self::BTN_CLOSE.'» لتسكير السلة.';
     }
 
     private function audit(User $user, string $action, int $basketId, array $details): void
@@ -471,7 +765,16 @@ class BasketBot
 
     private function menu(): array
     {
-        return ['keyboard' => [[['text' => self::BTN_NEW]], [['text' => self::BTN_BASKET]]], 'resize_keyboard' => true];
+        $rows = [
+            [['text' => self::BTN_NEW]],
+            [['text' => self::BTN_BASKET], ['text' => self::BTN_CLOSE]],
+            [['text' => self::BTN_SUMMARY]],
+        ];
+        if ($this->actor?->isAdmin()) {
+            $rows[] = [['text' => self::BTN_CHANNEL]];
+        }
+
+        return ['keyboard' => $rows, 'resize_keyboard' => true];
     }
 
     private function itemsKeyboard(): array
