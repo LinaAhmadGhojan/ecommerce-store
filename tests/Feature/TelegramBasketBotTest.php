@@ -479,4 +479,55 @@ class TelegramBasketBotTest extends TestCase
 
         $this->assertStringContainsString('صورة القطعة', $this->lastText());
     }
+
+    // ── ملفات السلة ──────────────────────────────
+
+    private function documentsSent(): array
+    {
+        return array_values(array_filter($this->sent, fn ($r) => str_ends_with($r['url'], '/sendDocument')));
+    }
+
+    public function test_files_button_sends_sheet_and_labels(): void
+    {
+        $this->staff();
+        $this->photo("الاسم وعد المطلق\nالسعر ١٢٢ الف\nمكان الاستلام انخل");
+        $this->photo("الاسم سارة\nالسعر 90 الف");
+
+        $before = glob(storage_path('app/exports/*.pdf'));
+        $this->say('📄 ملفات السلة');
+
+        $this->assertCount(2, $this->documentsSent());
+        $this->assertStringContainsString('ليبل الاسم', $this->lastText());
+        $this->assertSame($before, glob(storage_path('app/exports/*.pdf')));   // الملفات المؤقتة انمسحت
+    }
+
+    public function test_files_asks_which_basket_when_several(): void
+    {
+        $this->staff();
+        $this->photo("الاسم هبة\nالسعر 50 الف");
+        $old = ProcurementBatch::first();
+        $old->update(['status' => ProcurementBatch::STATUS_CLOSED]);
+        app(\App\Services\Baskets\BasketService::class)->addCustomer(
+            app(\App\Services\Baskets\BasketService::class)->create([], null),
+            $this->customer('ريم'), [['price_syp' => 10000]]);
+
+        $this->say('📄 ملفات السلة');
+        $this->assertStringContainsString('أي سلة', $this->lastText());
+        $this->assertCount(0, $this->documentsSent());
+
+        $this->say('📄 سلة #'.$old->id.' — x');
+        $this->assertCount(2, $this->documentsSent());
+    }
+
+    public function test_label_command_sends_one_label(): void
+    {
+        $this->staff();
+        $this->photo("الاسم وعد المطلق\nالسعر 30 الف");
+
+        $this->say('ليبل وعد المطلق');
+        $this->assertCount(1, $this->documentsSent());
+
+        $this->say('ليبل حدا مو موجود');
+        $this->assertStringContainsString('ما لقيت', $this->lastText());
+    }
 }

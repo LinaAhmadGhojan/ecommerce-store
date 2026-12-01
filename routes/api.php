@@ -310,6 +310,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::post('/{basket}/close', [V1AdminBasketController::class, 'close'])->name('close');
                 Route::post('/{basket}/stages', [V1AdminBasketController::class, 'advanceStage'])->name('stages');
                 Route::post('/{basket}/eta', [V1AdminBasketController::class, 'setEta'])->name('eta');
+                Route::get('/{basket}/export/sheet', [V1AdminBasketController::class, 'exportSheet'])->whereNumber('basket')->name('export.sheet');
+                Route::get('/{basket}/export/labels', [V1AdminBasketController::class, 'exportLabels'])->whereNumber('basket')->name('export.labels');
             });
         });
     });

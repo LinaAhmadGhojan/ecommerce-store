@@ -7,6 +7,7 @@ use App\Models\ProcurementBatch;
 use App\Models\PurchaseRequest;
 use App\Models\User;
 use App\Services\Baskets\BasketCalculator;
+use App\Services\Baskets\BasketExport;
 use App\Services\Baskets\BasketService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -44,6 +45,10 @@ class BasketBot
     public const BTN_SUMMARY = '📊 ملخص اليوم';
 
     public const BTN_CHANNEL = '📢 ربط قناة الفرز';
+
+    public const BTN_FILES = '📄 ملفات السلة';
+
+    public const FILES_PREFIX = '📄 سلة #';
 
     public const NEW_CUSTOMER_PREFIX = '➕ جديدة: ';
 
@@ -119,6 +124,22 @@ class BasketBot
         }
         if ($text === self::BTN_SUMMARY) {
             $this->tg->send($chatId, $this->dailySummary($user), $this->menu());
+
+            return;
+        }
+        if ($text === self::BTN_FILES) {
+            $this->startFiles($chatId);
+
+            return;
+        }
+        if (str_starts_with($text, self::FILES_PREFIX) && preg_match('/#(\d+)/', $text, $m)) {
+            $this->forget($chatId);
+            $this->sendFiles($chatId, ProcurementBatch::find((int) $m[1]));
+
+            return;
+        }
+        if ($step === 'idle' && preg_match('/^(?:ليبل|لابل|label)\s+(.+)$/iu', $text, $m)) {
+            $this->sendLabel($chatId, trim($m[1]));
 
             return;
         }
@@ -708,7 +729,7 @@ class BasketBot
             return $text;
         }
         foreach ([self::BTN_NEW, self::BTN_BASKET, self::BTN_DONE, self::BTN_CANCEL, self::BTN_SKIP, self::BTN_CLOSE,
-            self::BTN_CONFIRM_CLOSE, self::BTN_SUMMARY, self::BTN_CHANNEL] as $button) {
+            self::BTN_CONFIRM_CLOSE, self::BTN_SUMMARY, self::BTN_CHANNEL, self::BTN_FILES] as $button) {
             if ($key($button) === $k) {
                 return $button;
             }
@@ -796,12 +817,79 @@ class BasketBot
         }
     }
 
+    // ── ملفات السلة (ورقة الفرز + الليبلات) ─────────────
+
+    private function startFiles(int $chatId): void
+    {
+        $baskets = ProcurementBatch::whereHas('purchaseRequests')->latest('id')->limit(3)->get();
+        if ($baskets->isEmpty()) {
+            $this->tg->send($chatId, 'ما في سلال فيها زبائن لسا.', $this->menu());
+
+            return;
+        }
+        if ($baskets->count() === 1) {
+            $this->sendFiles($chatId, $baskets->first());
+
+            return;
+        }
+
+        $rows = $baskets->map(fn (ProcurementBatch $b) => [['text' => self::FILES_PREFIX.$b->id.' — '.$b->title.' ('.$b->statusLabel().')']])->all();
+        $rows[] = [['text' => self::BTN_CANCEL]];
+        $this->tg->send($chatId, 'أي سلة؟', ['keyboard' => $rows, 'resize_keyboard' => true]);
+    }
+
+    private function sendFiles(int $chatId, ?ProcurementBatch $basket): void
+    {
+        if (! $basket || ! $basket->purchaseRequests()->exists()) {
+            $this->tg->send($chatId, 'السلة فاضية — ما في شي ينطبع.', $this->menu());
+
+            return;
+        }
+
+        $this->tg->call('sendChatAction', ['chat_id' => $chatId, 'action' => 'upload_document']);
+        $export = app(BasketExport::class);
+        $s = $this->calculator->calculate($basket)['summary'];
+        $n = fn ($v) => number_format((int) $v);
+
+        $files = [$export->sheet($basket), $export->labels($basket)];
+        try {
+            $this->tg->sendDocument($chatId, $files[0]['path'], $files[0]['name'],
+                "🧾 <b>ورقة الفرز</b> · {$basket->title}
+{$s['customers']} زبونة · {$s['pieces']} قطعة
+المطلوب {$n($s['due_syp'])} · المدفوع {$n($s['paid_syp'])} · <b>الباقي {$n($s['balance_syp'])}</b> ل.س");
+            $this->tg->sendDocument($chatId, $files[1]['path'], $files[1]['name'], '🏷️ <b>ليبلات الزبائن</b> — صفحة لكل زبونة (10×15 سم)');
+        } finally {
+            foreach ($files as $f) {
+                @unlink($f['path']);
+            }
+        }
+        $this->tg->send($chatId, 'لليبل زبونة وحدة اكتبي: <code>ليبل الاسم</code>', $this->menu());
+    }
+
+    private function sendLabel(int $chatId, string $name): void
+    {
+        $customerIds = app(CustomerFinder::class)->byName($name)->pluck('id');
+        $pr = PurchaseRequest::whereIn('customer_id', $customerIds)->whereNotNull('procurement_batch_id')->latest('id')->first();
+        if (! $pr) {
+            $this->tg->send($chatId, "ما لقيت «{e($name)}» بأي سلة.", $this->menu());
+
+            return;
+        }
+
+        $file = app(BasketExport::class)->labels($pr->procurementBatch, $pr->id);
+        try {
+            $this->tg->sendDocument($chatId, $file['path'], $file['name'], '🏷️ ليبل '.e($pr->customer?->name ?? $name));
+        } finally {
+            @unlink($file['path']);
+        }
+    }
+
     private function menu(): array
     {
         $rows = [
             [['text' => self::BTN_NEW]],
             [['text' => self::BTN_BASKET], ['text' => self::BTN_CLOSE]],
-            [['text' => self::BTN_SUMMARY]],
+            [['text' => self::BTN_FILES], ['text' => self::BTN_SUMMARY]],
         ];
         if ($this->actor?->isAdmin()) {
             $rows[] = [['text' => self::BTN_CHANNEL]];

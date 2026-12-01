@@ -84,6 +84,24 @@ class TelegramClient
         }
     }
 
+    /** يرسل ملفاً (PDF مثلاً) من مسار محلي */
+    public function sendDocument(int|string $chatId, string $localPath, string $fileName, string $caption = ''): void
+    {
+        $token = config('telegram.bot_token') ?: throw new RuntimeException('TELEGRAM_BOT_TOKEN غير مضبوط في .env');
+        $res = Http::timeout(120)
+            ->attach('document', (string) file_get_contents($localPath), $fileName)
+            ->post(config('telegram.api_base')."/bot{$token}/sendDocument", array_filter([
+                'chat_id' => $chatId,
+                'caption' => $caption,
+                'parse_mode' => 'HTML',
+            ], fn ($v) => $v !== ''));
+
+        if (! ($res->json('ok') ?? false)) {
+            Log::warning('telegram.document_error', ['status' => $res->status(), 'description' => $res->json('description')]);
+            throw new RuntimeException('Telegram: '.($res->json('description') ?? 'HTTP '.$res->status()));
+        }
+    }
+
     /** ينزّل صورة أرسلتها الموظفة ويحفظها في التخزين العام، ويعيد المسار. */
     public function downloadPhoto(string $fileId, string $dir): string
     {
