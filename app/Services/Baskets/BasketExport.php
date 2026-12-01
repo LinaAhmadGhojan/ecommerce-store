@@ -107,7 +107,9 @@ class BasketExport
                     'balance' => $c['balance_syp'],
                     'deposit_required' => $c['deposit_required_syp'],
                     'unpriced' => $c['unpriced_items'],
-                    'images' => $pr->items->pluck('image_path')->filter()->map(fn ($p) => $this->thumb($p))->filter()->values()->all(),
+                    'images' => $pr->items->filter(fn ($it) => $it->image_path)
+                        ->map(fn ($it) => ['src' => $this->thumb($it->image_path), 'price' => $it->price_syp !== null ? (int) round((float) $it->price_syp) : null])
+                        ->filter(fn ($x) => $x['src'])->values()->all(),
                 ];
             })
             ->all();
@@ -123,7 +125,7 @@ class BasketExport
             return null;
         }
         $src = $disk->path($path);
-        $out = storage_path('app/exports/thumbs/'.md5($path.filemtime($src)).'-sq.jpg');
+        $out = storage_path('app/exports/thumbs/'.md5($path.filemtime($src)).'-p.jpg');
         if (is_file($out)) {
             return $out;
         }
@@ -133,17 +135,25 @@ class BasketExport
         if (! $img) {
             return null;
         }
+
+        // قصّ الهوامش البيضاء حوالين الصورة (سكرين شوت شي إن) حتى تبيّن القطعة أكبر
+        $cropped = @imagecropauto($img, IMG_CROP_THRESHOLD, 0.12, 0xFFFFFF);
+        if ($cropped && imagesx($cropped) > 40 && imagesy($cropped) > 40) {
+            imagedestroy($img);
+            $img = $cropped;
+        }
+
+        // إطار طولي 3:4 أبيض والصورة جوّاته بنسبتها — بلا عصر
         $w = imagesx($img);
         $h = imagesy($img);
-        // مربّع أبيض 400×400 والصورة جوّاته بنسبتها (سكرين شوت طويل ما بينعصر)
-        $size = 400;
-        $scale = min($size / $w, $size / $h);
+        [$fw, $fh] = [540, 720];
+        $scale = min($fw / $w, $fh / $h);
         $nw = max(1, (int) round($w * $scale));
         $nh = max(1, (int) round($h * $scale));
-        $t = imagecreatetruecolor($size, $size);
+        $t = imagecreatetruecolor($fw, $fh);
         imagefill($t, 0, 0, imagecolorallocate($t, 255, 255, 255));
-        imagecopyresampled($t, $img, (int) (($size - $nw) / 2), (int) (($size - $nh) / 2), 0, 0, $nw, $nh, $w, $h);
-        imagejpeg($t, $out, 78);
+        imagecopyresampled($t, $img, (int) (($fw - $nw) / 2), (int) (($fh - $nh) / 2), 0, 0, $nw, $nh, $w, $h);
+        imagejpeg($t, $out, 82);
         imagedestroy($img);
         imagedestroy($t);
 
