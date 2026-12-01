@@ -67,12 +67,15 @@ class TelegramClient
         }
 
         $token = config('telegram.bot_token');
-        foreach (array_chunk($paths, 10) as $i => $chunk) {
+        $chunks = array_chunk($paths, 10);
+        $last = count($chunks) - 1;
+        foreach ($chunks as $i => $chunk) {
             $media = [];
             $request = Http::timeout(60);
             foreach ($chunk as $j => $path) {
                 $request = $request->attach("p{$j}", Storage::disk('public')->get($path), basename($path));
-                $media[] = ['type' => 'photo', 'media' => "attach://p{$j}"] + ($i === 0 && $j === 0 ? ['caption' => $caption, 'parse_mode' => 'HTML'] : []);
+                // النص على آخر دفعة: بيطلع تحت كل الصور كرسالة وحدة
+                $media[] = ['type' => 'photo', 'media' => "attach://p{$j}"] + ($i === $last && $j === 0 ? ['caption' => $caption, 'parse_mode' => 'HTML'] : []);
             }
             $res = $request->post(config('telegram.api_base')."/bot{$token}/sendMediaGroup", [
                 'chat_id' => $chatId,

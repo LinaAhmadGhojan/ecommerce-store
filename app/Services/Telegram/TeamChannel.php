@@ -40,16 +40,37 @@ class TeamChannel
             $pr->loadMissing('customer', 'items');
             $c = $this->calculator->calculate($basket->fresh())['customers'][$pr->id] ?? null;
 
-            $caption = "🛍️ <b>{$pr->customer?->name}</b> · {$basket->title}\n".
-                ($c ? "الصور: {$c['pieces']}\nالمطلوب: ".number_format($c['due_syp'])." ل.س\nالمدفوع: ".number_format($c['paid_syp'])." ل.س\nالباقي: <b>".number_format($c['balance_syp']).' ل.س</b>' : '').
-                ($pr->pickup_location ? "\nالاستلام: {$pr->pickup_location}" : '').
-                ($c && $c['due_syp'] === 0 ? "\n⚠️ بلا سعر بعد" : '').
-                "\nأضافتها: {$by->name}";
+            $caption = self::card($pr, $c)."
+<i>{$basket->title} · أضافتها: {$by->name}</i>";
 
             $this->tg->sendAlbum($this->chatId(), $pr->items->pluck('image_path')->filter()->values()->all(), $caption);
         } catch (\Throwable $e) {
             Log::warning('telegram.team_post_failed', ['error' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * نص الزبونة بنفس ترتيب منشورات الفريق:
+     * الاسم / الرقم / الاستلام / عدد الصور / المطلوب / المدفوع / الباقي
+     */
+    public static function card(PurchaseRequest $pr, ?array $c): string
+    {
+        $n = fn ($v) => number_format((int) $v);
+        $lines = ['👤 الاسم: <b>'.e($pr->customer?->name ?? '—').'</b>'];
+        $lines[] = '📞 الرقم: '.($pr->customer?->phone ? '<code>'.e($pr->customer->phone).'</code>' : '—');
+        $lines[] = '📍 الاستلام: '.($pr->pickup_location ? e($pr->pickup_location) : '—');
+        if ($c) {
+            $lines[] = "🖼️ الصور: {$c['pieces']}";
+            $lines[] = '💰 المطلوب: <b>'.$n($c['due_syp']).' ل.س</b>';
+            $lines[] = '✅ المدفوع: '.$n($c['paid_syp']).' ل.س';
+            $lines[] = '⏳ الباقي: <b>'.$n($c['balance_syp']).' ل.س</b>';
+            if ($c['due_syp'] === 0) {
+                $lines[] = '⚠️ ما في سعر — حطّيه من اللوحة قبل التسكير.';
+            }
+        }
+
+        return implode("
+", $lines);
     }
 
     public function basketClosed(ProcurementBatch $basket, User $by): void
