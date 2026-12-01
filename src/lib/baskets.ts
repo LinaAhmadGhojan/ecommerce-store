@@ -88,4 +88,9 @@ export type BasketDetail = {
 /** نتيجة أي إجراء على السلة — تُعرض في النموذج */
 export type ActionResult = { ok: boolean; message?: string; errors?: Record<string, string> } | undefined;
 
-export const PAYMENT_METHODS: Record<string, string> = { cash: "نقداً", sham_cash: "شام كاش" };
+export const PAYMENT_METHODS: Record<string, string> = {
+  cash: "نقداً",
+  sham_cash: "شام كاش",
+  cash_on_delivery: "الدفع عند الاستلام",
+  store_credit: "رصيد وصلة",
+};
