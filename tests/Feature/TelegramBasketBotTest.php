@@ -428,4 +428,55 @@ class TelegramBasketBotTest extends TestCase
         $this->assertStringContainsString('باقٍ على الزبائن', $text);   // المديرة ترى المال
         $this->assertStringContainsString('100,000', $text);
     }
+
+    // ── صور كملفات + أزرار بترميز مختلف ──────────────
+
+    private function document(string $caption = '', ?string $group = null): void
+    {
+        app(BasketBot::class)->handle(['update_id' => 4, 'message' => array_filter([
+            'chat' => ['id' => self::STAFF_TG, 'type' => 'private'], 'from' => ['id' => self::STAFF_TG],
+            'document' => ['file_id' => 'doc-'.uniqid(), 'file_name' => 'x.png', 'mime_type' => 'image/png'],
+            'caption' => $caption,
+            'media_group_id' => $group,
+        ], fn ($v) => $v !== null && $v !== '')]);
+    }
+
+    public function test_images_sent_as_files_are_counted_in_guided_flow(): void
+    {
+        $this->staff();
+        $this->say(BasketBot::BTN_NEW);
+        $this->say('دانة');
+        $this->say(BasketBot::BTN_SKIP);
+        $this->photo('');
+        $this->document();
+        $this->document();
+        $this->say("\u{2705}\u{FE0F} تم");          // ✅ بترميز تلغرام للكمبيوتر
+        $this->assertStringContainsString('المجموع الكلي', $this->lastText());
+        $this->say(BasketBot::BTN_SKIP);
+
+        $this->assertSame(3, PurchaseRequestItem::count());
+    }
+
+    public function test_post_as_files_album_counts_all_images(): void
+    {
+        $this->staff();
+        $this->document("الاسم ميس\nالسعر 60 الف", 'files-1');
+        $this->document('', 'files-1');
+
+        $this->assertSame(2, PurchaseRequestItem::count());
+    }
+
+    public function test_non_image_file_is_ignored(): void
+    {
+        $this->staff();
+        $this->say(BasketBot::BTN_NEW);
+        $this->say('رهف');
+        $this->say(BasketBot::BTN_SKIP);
+        app(BasketBot::class)->handle(['message' => [
+            'chat' => ['id' => self::STAFF_TG, 'type' => 'private'], 'from' => ['id' => self::STAFF_TG],
+            'document' => ['file_id' => 'pdf', 'file_name' => 'x.pdf', 'mime_type' => 'application/pdf'],
+        ]]);
+
+        $this->assertStringContainsString('صورة القطعة', $this->lastText());
+    }
 }
