@@ -64,10 +64,25 @@
             <td style="width:13mm; padding:2mm; text-align:center;"><div style="font-size:7.5pt; color:#5A7275;">فُرز</div><table style="border-collapse:collapse; margin:0 auto;"><tr><td style="width:6mm; height:6mm; border:0.5mm solid #016D77; padding:0;">&nbsp;</td></tr></table></td>
         </tr>
         @if ($r['images'])
-        <tr><td colspan="6" style="padding:2mm;">
-            <table style="border-collapse:collapse;">
-            @foreach (array_chunk($r['images'], 7) as $line)
-                <tr>@foreach ($line as $img)<td style="padding:0 0 1.5mm 1.5mm;"><img src="{{ $img }}" style="width:25mm; height:25mm; border:0.3mm solid #D7E6E7;"></td>@endforeach</tr>
+        <tr><td colspan="6" style="padding:2.5mm 1.5mm 1mm;">
+            <table style="border-collapse:separate; border-spacing:2mm 0;">
+            @foreach (array_chunk($r['images'], 5, true) as $line)
+                <tr>
+                @foreach ($line as $k => $img)
+                    <td style="width:35mm; padding:0 0 2.5mm; vertical-align:top;">
+                        <table style="width:35mm; border-collapse:collapse; border:0.35mm solid #C9DCDD;">
+                            <tr><td style="padding:1mm; background:#fff;"><img src="{{ $img['src'] }}" style="width:33mm; height:44mm;"></td></tr>
+                            <tr><td style="padding:1mm 1.5mm; background:#F4FAF9; border-top:0.35mm solid #C9DCDD;">
+                                <table style="width:100%; border-collapse:collapse;"><tr>
+                                    <td style="font-family:mont; font-size:9pt; color:#016D77;"><bdo dir="ltr">{{ $r['seq'] }}.{{ $k + 1 }}</bdo></td>
+                                    <td style="font-size:8pt; font-weight:bold; text-align:center;">{{ $img['price'] ? $n($img['price']) : '' }}</td>
+                                    <td style="width:5mm;"><table style="border-collapse:collapse;"><tr><td style="width:4mm; height:4mm; border:0.4mm solid #016D77; padding:0;">&nbsp;</td></tr></table></td>
+                                </tr></table>
+                            </td></tr>
+                        </table>
+                    </td>
+                @endforeach
+                </tr>
             @endforeach
             </table>
         </td></tr>
