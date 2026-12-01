@@ -45,6 +45,11 @@ class AuditController extends Controller
         'telegram.baskets.customers.add' => 'إضافة زبونة لسلة (من بوت تلغرام)',
         'telegram.baskets.payments.add' => 'تسجيل عربون (من بوت تلغرام)',
         'telegram.baskets.close' => 'تسكير سلة (من بوت تلغرام)',
+        'telegram.baskets.archive' => 'أرشفة سلة (من بوت تلغرام)',
+        'telegram.fund.basket_share' => 'حصة سلة بالصندوق (من بوت تلغرام)',
+        'telegram.fund.deposit' => 'إضافة للصندوق (من بوت تلغرام)',
+        'telegram.fund.withdraw' => 'سحب من الصندوق (من بوت تلغرام)',
+        'telegram.fund.adjust' => 'موازنة الصندوق (من بوت تلغرام)',
     ];
 
     /** رابط العنصر داخل اللوحة */

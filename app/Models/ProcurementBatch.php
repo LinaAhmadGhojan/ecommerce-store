@@ -68,6 +68,7 @@ class ProcurementBatch extends Model
         'product_fee_syp' => 'float',
         'accessory_fee_syp' => 'float',
         'closed_at' => 'datetime',
+        'archived_at' => 'datetime',
         'stage_at' => 'datetime',
         'eta_from' => 'date',
         'eta_to' => 'date',

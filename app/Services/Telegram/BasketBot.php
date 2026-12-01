@@ -53,6 +53,22 @@ class BasketBot
     /** أزرار اختيار السلة: «🧾 فرز سلة #12 — …» / «🏷️ ليبلات سلة #12 — …» */
     private const PICK = ['sheet' => '🧾 فرز سلة #', 'labels' => '🏷️ ليبلات سلة #'];
 
+    public const BTN_FUND = '💰 الصندوق';
+
+    public const BTN_ARCHIVE = '🗄️ أرشفة سلة';
+
+    public const BTN_FUND_ADD = '➕ إضافة للصندوق';
+
+    public const BTN_FUND_WITHDRAW = '➖ سحب من الصندوق';
+
+    public const BTN_FUND_ADJUST = '⚖️ موازنة الصندوق';
+
+    public const BTN_YES_ARCHIVE = '✅ نعم، أرشفي';
+
+    public const BTN_NO = '❌ لا';
+
+    private const ARCHIVE_PICK = '🗄️ أرشفة سلة #';
+
     public const NEW_CUSTOMER_PREFIX = '➕ جديدة: ';
 
     /** الموظفة الحالية (لأزرار القائمة حسب الصلاحية) */
@@ -132,6 +148,25 @@ class BasketBot
 
             return;
         }
+        if (in_array($text, [self::BTN_FUND, self::BTN_ARCHIVE, self::BTN_FUND_ADD, self::BTN_FUND_WITHDRAW, self::BTN_FUND_ADJUST], true)
+            || str_starts_with($text, self::ARCHIVE_PICK)) {
+            if (! $user->isAdmin()) {
+                $this->tg->send($chatId, 'الصندوق والأرشفة للمديرة فقط.', $this->menu());
+
+                return;
+            }
+            $this->forget($chatId);
+            match (true) {
+                $text === self::BTN_FUND => $this->showFund($chatId),
+                $text === self::BTN_ARCHIVE => $this->startArchive($chatId),
+                str_starts_with($text, self::ARCHIVE_PICK) => preg_match('/#(\d+)/', $text, $m) ? $this->askArchive($chatId, (int) $m[1]) : null,
+                default => $this->askFundAmount($chatId, match ($text) {
+                    self::BTN_FUND_ADD => 'deposit', self::BTN_FUND_WITHDRAW => 'withdraw', default => 'adjust',
+                }),
+            };
+
+            return;
+        }
         if ($text === self::BTN_SHEET || $text === self::BTN_LABELS) {
             $this->startFiles($chatId, $text === self::BTN_SHEET ? 'sheet' : 'labels');
 
@@ -194,6 +229,10 @@ class BasketBot
         match ($step) {
             'choose' => $this->onChoose($chatId, $user, $state, $text),
             'link_channel' => $this->onLinkChannel($chatId, $msg),
+            'archive_confirm' => $this->onArchiveConfirm($chatId, $user, $state, $text),
+            'fund_share' => $this->onFundShare($chatId, $user, $state, $text),
+            'fund_amount' => $this->onFundAmount($chatId, $state, $text),
+            'fund_note' => $this->onFundNote($chatId, $user, $state, $text),
             'close_shein' => $this->onCloseShein($chatId, $state, $text),
             'close_cartons' => $this->onCloseCartons($chatId, $state, $text),
             'close_fee' => $this->onCloseFee($chatId, $state, $text),
@@ -917,7 +956,8 @@ class BasketBot
             return $text;
         }
         foreach ([self::BTN_NEW, self::BTN_BASKET, self::BTN_DONE, self::BTN_CANCEL, self::BTN_SKIP, self::BTN_CLOSE,
-            self::BTN_CONFIRM_CLOSE, self::BTN_SUMMARY, self::BTN_CHANNEL, self::BTN_SHEET, self::BTN_LABELS] as $button) {
+            self::BTN_CONFIRM_CLOSE, self::BTN_SUMMARY, self::BTN_CHANNEL, self::BTN_SHEET, self::BTN_LABELS, self::BTN_FUND, self::BTN_ARCHIVE, self::BTN_FUND_ADD,
+            self::BTN_FUND_WITHDRAW, self::BTN_FUND_ADJUST, self::BTN_YES_ARCHIVE, self::BTN_NO] as $button) {
             if ($key($button) === $k) {
                 return $button;
             }
@@ -1005,6 +1045,200 @@ class BasketBot
         }
     }
 
+    // ── الأرشفة والصندوق (للمديرة) ─────────────────────
+
+    private function fund(): \App\Services\Baskets\FundService
+    {
+        return app(\App\Services\Baskets\FundService::class);
+    }
+
+    private function syp(int|float $v): string
+    {
+        return number_format((int) $v).' ل.س';
+    }
+
+    private function startArchive(int $chatId): void
+    {
+        $baskets = ProcurementBatch::where('status', '!=', ProcurementBatch::STATUS_OPEN)->whereNull('archived_at')->latest('id')->limit(5)->get();
+        if ($baskets->isEmpty()) {
+            $this->tg->send($chatId, 'ما في سلال مسكّرة لسا ما انأرشفت.', $this->menu());
+
+            return;
+        }
+        if ($baskets->count() === 1) {
+            $this->askArchive($chatId, $baskets->first()->id);
+
+            return;
+        }
+        $rows = $baskets->map(fn (ProcurementBatch $b) => [['text' => self::ARCHIVE_PICK.$b->id.' — '.$b->title]])->all();
+        $rows[] = [['text' => self::BTN_CANCEL]];
+        $this->tg->send($chatId, 'أي سلة بدك تأرشفي؟', ['keyboard' => $rows, 'resize_keyboard' => true]);
+    }
+
+    private function askArchive(int $chatId, int $basketId): void
+    {
+        $basket = ProcurementBatch::find($basketId);
+        if (! $basket || $basket->isOpen() || $basket->archived_at) {
+            $this->tg->send($chatId, 'هالسلة ما بتنأرشف (مفتوحة أو مؤرشفة من قبل).', $this->menu());
+
+            return;
+        }
+
+        $p = $this->fund()->archivePreview($basket);
+        $lines = [
+            "🗄️ أرشفة <b>{$basket->title}</b>؟",
+            '',
+            '💵 انقبض من الزبائن: <b>'.$this->syp($p['collected_syp']).'</b>',
+            '🛒 التكلفة (شي إن + الكراتين): '.$this->syp($p['cost_syp']),
+            ($p['profit_syp'] >= 0 ? '📈 الربح: <b>' : '📉 خسارة: <b>').$this->syp(abs($p['profit_syp'])).'</b>',
+        ];
+        if (! $p['cost_known']) {
+            $lines[] = '⚠️ سعر طلبية شي إن ما انكتب — الربح مو دقيق. حطّيه من اللوحة أولاً.';
+        }
+        if ($p['owing']) {
+            $lines[] = '';
+            $lines[] = '⚠️ لسا في زبائن عليهن باقي ('.$this->syp($p['balance_syp']).'):';
+            foreach (array_slice($p['owing'], 0, 15) as $o) {
+                $lines[] = '• '.e($o['name']).' — '.$this->syp($o['balance']);
+            }
+            $lines[] = 'الربح محسوب من يلي انقبض فعلاً.';
+        }
+
+        $this->save($chatId, ['step' => 'archive_confirm', 'items' => [], 'basket' => $basket->id]);
+        $this->tg->send($chatId, implode("\n", $lines),
+            ['keyboard' => [[['text' => self::BTN_YES_ARCHIVE]], [['text' => self::BTN_CANCEL]]], 'resize_keyboard' => true]);
+    }
+
+    private function onArchiveConfirm(int $chatId, User $user, array $state, string $text): void
+    {
+        if ($text !== self::BTN_YES_ARCHIVE) {
+            $this->tg->send($chatId, 'اضغطي «'.self::BTN_YES_ARCHIVE.'» أو «'.self::BTN_CANCEL.'».');
+
+            return;
+        }
+        $basket = ProcurementBatch::findOrFail($state['basket']);
+        try {
+            $p = $this->fund()->archive($basket, $user);
+        } catch (ValidationException $e) {
+            $this->forget($chatId);
+            $this->tg->send($chatId, '⚠️ '.collect($e->errors())->flatten()->first(), $this->menu());
+
+            return;
+        }
+        $this->audit($user, 'telegram.baskets.archive', $basket->id, ['title' => $basket->title, 'profit_syp' => $p['profit_syp']]);
+
+        if ($p['share_syp'] <= 0) {
+            $this->forget($chatId);
+            $this->tg->send($chatId, "✅ انأرشفت <b>{$basket->title}</b>.\nما في ربح ينحط منه بالصندوق.", $this->menu());
+
+            return;
+        }
+
+        $pct = $this->fund()->percent();
+        $this->save($chatId, ['step' => 'fund_share', 'items' => [], 'basket' => $basket->id, 'share' => $p['share_syp']]);
+        $this->tg->send($chatId,
+            "✅ انأرشفت <b>{$basket->title}</b>.\n\n💰 حصة الصندوق ({$pct}% من الربح): <b>".$this->syp($p['share_syp'])."</b>\nنحطها بالصندوق؟ أو اكتبي مبلغ تاني.",
+            ['keyboard' => [[['text' => '✅ اي، ضيفي '.$this->syp($p['share_syp'])]], [['text' => self::BTN_NO]]], 'resize_keyboard' => true]);
+    }
+
+    private function onFundShare(int $chatId, User $user, array $state, string $text): void
+    {
+        if ($text === self::BTN_NO) {
+            $this->forget($chatId);
+            $this->tg->send($chatId, 'تمام، ما انضاف شي للصندوق.', $this->menu());
+
+            return;
+        }
+        $amount = str_starts_with($text, '✅') ? (int) $state['share'] : OrderPost::amount($text);
+        if (! $amount) {
+            $this->tg->send($chatId, 'اكتبي المبلغ (مثلاً <code>50 الف</code>) أو اختاري من الأزرار.');
+
+            return;
+        }
+        $basket = ProcurementBatch::findOrFail($state['basket']);
+        try {
+            $entry = $this->fund()->addBasketShare($basket, $amount, $user);
+        } catch (ValidationException $e) {
+            $this->forget($chatId);
+            $this->tg->send($chatId, '⚠️ '.collect($e->errors())->flatten()->first(), $this->menu());
+
+            return;
+        }
+        $this->forget($chatId);
+        $this->audit($user, 'telegram.fund.basket_share', $basket->id, ['amount_syp' => $amount]);
+        $this->tg->send($chatId, '💰 انضاف '.$this->syp($amount)." للصندوق.\nالرصيد: <b>".$this->syp($entry->balance_after_syp).'</b>', $this->menu());
+    }
+
+    private function showFund(int $chatId): void
+    {
+        $entries = \App\Models\FundEntry::with('basket')->latest('id')->limit(10)->get();
+        $lines = ['💰 <b>صندوق وصلة</b>', 'الرصيد: <b>'.$this->syp($this->fund()->balance()).'</b>', ''];
+        if ($entries->isEmpty()) {
+            $lines[] = 'لسا ما في حركات.';
+        } else {
+            $lines[] = 'آخر الحركات:';
+            foreach ($entries as $e) {
+                $sign = $e->amount_syp >= 0 ? '🟢 +' : '🔴 −';
+                $lines[] = $sign.number_format(abs($e->amount_syp)).' · '.(\App\Models\FundEntry::LABELS[$e->type] ?? $e->type)
+                    .($e->note ? ' · '.e($e->note) : '').' · '.$e->created_at->format('j/n');
+            }
+        }
+
+        $this->tg->send($chatId, implode("\n", $lines), ['keyboard' => [
+            [['text' => self::BTN_FUND_ADD], ['text' => self::BTN_FUND_WITHDRAW]],
+            [['text' => self::BTN_FUND_ADJUST]],
+            [['text' => self::BTN_CANCEL]],
+        ], 'resize_keyboard' => true]);
+    }
+
+    private function askFundAmount(int $chatId, string $kind): void
+    {
+        $this->save($chatId, ['step' => 'fund_amount', 'items' => [], 'kind' => $kind]);
+        $q = match ($kind) {
+            'deposit' => 'قديش بدك <b>تضيفي</b> للصندوق؟',
+            'withdraw' => 'قديش بدك <b>تسحبي</b> من الصندوق؟ (الرصيد '.$this->syp($this->fund()->balance()).')',
+            default => "شو <b>الرصيد الفعلي</b> يلي بالصندوق هلق؟\n(الرصيد بالدفتر ".$this->syp($this->fund()->balance()).' — منسجّل الفرق)',
+        };
+        $this->tg->send($chatId, $q."\nمثلاً <code>250 الف</code>", $this->cancelOnly());
+    }
+
+    private function onFundAmount(int $chatId, array $state, string $text): void
+    {
+        $digits = OrderPost::digits(trim($text));
+        $amount = ($state['kind'] === 'adjust' && preg_match('/^0+$/', $digits)) ? 0 : OrderPost::amount($text);
+        if ($amount === null) {
+            $this->tg->send($chatId, 'اكتبي المبلغ رقماً، مثلاً <code>250 الف</code>.');
+
+            return;
+        }
+        $this->save($chatId, ['step' => 'fund_note', 'amount' => $amount] + $state);
+        $optional = $state['kind'] === 'deposit';
+        $this->tg->send($chatId, $optional ? 'ملاحظة؟ (مثلاً «من حساب لينا») أو «تخطي».' : 'شو <b>السبب</b>؟ (إلزامي)',
+            $optional ? ['keyboard' => [[['text' => self::BTN_SKIP], ['text' => self::BTN_CANCEL]]], 'resize_keyboard' => true] : $this->cancelOnly());
+    }
+
+    private function onFundNote(int $chatId, User $user, array $state, string $text): void
+    {
+        $note = $text === self::BTN_SKIP ? null : trim($text);
+        try {
+            $entry = match ($state['kind']) {
+                'deposit' => $this->fund()->deposit($state['amount'], $note, $user),
+                'withdraw' => $this->fund()->withdraw($state['amount'], (string) $note, $user),
+                default => $this->fund()->adjustTo($state['amount'], (string) $note, $user),
+            };
+        } catch (ValidationException $e) {
+            $this->tg->send($chatId, '⚠️ '.collect($e->errors())->flatten()->first());
+
+            return;
+        }
+        $this->forget($chatId);
+        AuditLog::create(['user_id' => $user->id, 'action' => 'telegram.fund.'.$state['kind'], 'subject_type' => 'fund', 'subject_id' => $entry->id,
+            'details' => ['amount_syp' => $entry->amount_syp, 'note' => $note], 'status' => 201]);
+
+        $label = \App\Models\FundEntry::LABELS[$entry->type];
+        $this->tg->send($chatId, "✅ {$label}: ".($entry->amount_syp >= 0 ? '+' : '−').number_format(abs($entry->amount_syp))." ل.س\nالرصيد: <b>".$this->syp($entry->balance_after_syp).'</b>', $this->menu());
+    }
+
     // ── ملفات السلة (ورقة الفرز + الليبلات) ─────────────
 
     private function startFiles(int $chatId, string $kind): void
@@ -1083,6 +1317,7 @@ class BasketBot
             [['text' => self::BTN_SUMMARY]],
         ];
         if ($this->actor?->isAdmin()) {
+            $rows[] = [['text' => self::BTN_FUND], ['text' => self::BTN_ARCHIVE]];
             $rows[] = [['text' => self::BTN_CHANNEL]];
         }
 

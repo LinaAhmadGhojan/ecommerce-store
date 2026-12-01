@@ -594,4 +594,94 @@ class TelegramBasketBotTest extends TestCase
         $this->say('ليبل حدا مو موجود');
         $this->assertStringContainsString('ما لقيت', $this->lastText());
     }
+
+    // ── الأرشفة والصندوق ─────────────────────────────
+
+    private function closedBasketWithProfit(): ProcurementBatch
+    {
+        $this->photo("الاسم لمى\nالسعر 500 الف\nالعربون 500 الف");
+        $basket = ProcurementBatch::first();
+        // تكلفة: (1000 + 1×165) د.إ × 38 = 44,270 ل.س
+        app(\App\Services\Baskets\BasketService::class)->update($basket, ['shein_total_aed' => 1000, 'cartons_count' => 1, 'carton_fee_aed' => 165]);
+        app(\App\Services\Baskets\BasketService::class)->close($basket->fresh(), User::first());
+
+        return $basket->fresh();
+    }
+
+    public function test_archive_suggests_fund_share_and_admin_confirms(): void
+    {
+        $this->staff('admin');
+        $basket = $this->closedBasketWithProfit();
+
+        $this->say(BasketBot::BTN_ARCHIVE);
+        $this->assertStringContainsString('الربح', $this->lastText());
+        $this->assertStringContainsString('455,730', $this->lastText());   // 500,000 − 44,270
+        $this->say(BasketBot::BTN_YES_ARCHIVE);
+
+        $this->assertNotNull($basket->fresh()->archived_at);
+        $this->assertSame(455730, $basket->fresh()->profit_syp);
+        $this->assertStringContainsString('45,573', $this->lastText());    // 10%
+
+        $this->say('✅ اي، ضيفي 45,573 ل.س');
+        $this->assertSame(45573, app(\App\Services\Baskets\FundService::class)->balance());
+        $this->assertSame(1, \App\Models\FundEntry::where('type', 'basket_share')->count());
+    }
+
+    public function test_archive_share_can_be_refused_or_changed(): void
+    {
+        $this->staff('admin');
+        $this->closedBasketWithProfit();
+        $this->say(BasketBot::BTN_ARCHIVE);
+        $this->say(BasketBot::BTN_YES_ARCHIVE);
+        $this->say('40 الف');
+
+        $this->assertSame(40000, app(\App\Services\Baskets\FundService::class)->balance());
+    }
+
+    public function test_fund_add_withdraw_adjust(): void
+    {
+        $this->staff('admin');
+
+        $this->say(BasketBot::BTN_FUND);
+        $this->assertStringContainsString('الرصيد: <b>0 ل.س', $this->lastText());
+
+        $this->say(BasketBot::BTN_FUND_ADD);
+        $this->say('300 الف');
+        $this->say(BasketBot::BTN_SKIP);
+        $this->assertStringContainsString('300,000', $this->lastText());
+
+        $this->say(BasketBot::BTN_FUND_WITHDRAW);
+        $this->say('500 الف');
+        $this->say('شراء أكياس');
+        $this->assertStringContainsString('الرصيد ما بيكفي', $this->lastText());
+
+        $this->say(BasketBot::BTN_FUND_WITHDRAW);
+        $this->say('100 الف');
+        $this->say('');
+        $this->assertStringContainsString('سبب السحب', $this->lastText());
+        $this->say('شراء أكياس');
+
+        $this->say(BasketBot::BTN_FUND_ADJUST);
+        $this->say('190 الف');
+        $this->say('عدّينا الصندوق');
+
+        $fund = app(\App\Services\Baskets\FundService::class);
+        $this->assertSame(190000, $fund->balance());
+        $this->assertSame([300000, -100000, -10000], \App\Models\FundEntry::orderBy('id')->pluck('amount_syp')->all());
+        $this->assertSame(3, AuditLog::where('action', 'like', 'telegram.fund.%')->count());
+    }
+
+    public function test_fund_is_admin_only(): void
+    {
+        $this->staff();
+        $this->say(BasketBot::BTN_FUND);
+        $this->assertStringContainsString('للمديرة فقط', $this->lastText());
+    }
+
+    public function test_fund_entries_are_immutable(): void
+    {
+        $entry = app(\App\Services\Baskets\FundService::class)->deposit(1000, null, $this->staff('admin'));
+        $this->expectException(\LogicException::class);
+        $entry->delete();
+    }
 }
