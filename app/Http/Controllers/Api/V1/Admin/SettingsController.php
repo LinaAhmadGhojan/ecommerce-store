@@ -165,7 +165,8 @@ class SettingsController extends Controller
             'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
             'role' => ['sometimes', Rule::in(array_keys(self::STAFF_ROLES))],
             'is_active' => ['sometimes', 'boolean'],
-        ]);
+            'telegram_user_id' => ['sometimes', 'nullable', 'integer', 'min:1', Rule::unique('users', 'telegram_user_id')->ignore($user->id)],
+        ], ['telegram_user_id.unique' => 'رقم تلغرام هذا مربوط بحساب آخر.', 'telegram_user_id.integer' => 'رقم تلغرام أرقام فقط — يرسله البوت لها.']);
 
         $me = $request->user();
         $losesAdmin = ($data['role'] ?? 'admin') !== 'admin' || ($data['is_active'] ?? true) === false;
@@ -177,7 +178,7 @@ class SettingsController extends Controller
             throw ValidationException::withMessages(['user' => 'هذه آخر مديرة فعّالة — أضيفي مديرة أخرى أولاً.']);
         }
 
-        $update = array_intersect_key($data, array_flip(['name', 'is_active']));
+        $update = array_intersect_key($data, array_flip(['name', 'is_active', 'telegram_user_id']));
         if (array_key_exists('phone', $data)) {
             $update['phone'] = $data['phone'] !== null ? preg_replace('/\D+/', '', $data['phone']) : null;
         }
@@ -227,6 +228,7 @@ class SettingsController extends Controller
             'role' => $u->role?->name,
             'role_label' => self::STAFF_ROLES[$u->role?->name] ?? $u->role?->label,
             'is_active' => (bool) $u->is_active,
+            'telegram_user_id' => $u->telegram_user_id,
             'last_seen_at' => $lastUse ? \Illuminate\Support\Carbon::parse($lastUse)->toIso8601String() : null,
         ];
     }

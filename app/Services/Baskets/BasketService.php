@@ -264,6 +264,7 @@ class BasketService
 
             $this->advanceStage($basket, 'ordered', $by);
             app(\App\Services\Marketing\CommissionService::class)->onBasketClosed($basket);
+            app(\App\Services\Telegram\TeamChannel::class)->basketClosed($basket, $by);
 
             $length = $basket->starts_at && $basket->ends_at
                 ? max(1, $basket->starts_at->diffInDays($basket->ends_at))
