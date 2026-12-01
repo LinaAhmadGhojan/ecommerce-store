@@ -140,6 +140,26 @@ class AdminBasketTest extends TestCase
             ->assertJsonPath('summary.margin_syp', -500); // 5,100 − (140 × 40)
     }
 
+    public function test_customer_total_overrides_item_prices_and_can_be_edited(): void
+    {
+        $id = $this->newBasket();
+        $c = $this->user('customer', 'وعد');
+        $res = $this->withToken($this->token)->post("/api/v1/admin/baskets/$id/customers", [
+            'customer_id' => $c->id, 'agreed_total_syp' => 122000, 'pickup_location' => 'انخل',
+            'items' => [['image' => UploadedFile::fake()->image('a.jpg')], ['image' => UploadedFile::fake()->image('b.jpg')]],
+        ], ['Accept' => 'application/json'])->assertCreated()
+            ->assertJsonPath('summary.due_syp', 122000)
+            ->assertJsonPath('summary.unpriced_items', 0)
+            ->assertJsonPath('customers.0.pickup_location', 'انخل');
+
+        $pr = $res->json('customers.0.id');
+        $this->api('PATCH', "/$id/customers/$pr", ['agreed_total_syp' => 130000])->assertOk()->assertJsonPath('summary.due_syp', 130000);
+        // بلا مبلغ كلي: القطع بلا سعر تُعدّ
+        $this->api('PATCH', "/$id/customers/$pr", ['agreed_total_syp' => null])->assertOk()
+            ->assertJsonPath('summary.due_syp', 0)
+            ->assertJsonPath('summary.unpriced_items', 2);
+    }
+
     public function test_profit_hidden_until_every_cost_is_known(): void
     {
         $id = $this->newBasket();
@@ -204,9 +224,10 @@ class AdminBasketTest extends TestCase
         $id = $this->newBasket();
         $c = $this->user('customer', 'نور');
 
+        // قطعة بلا صورة ولا سعر مرفوضة — يكفي واحد منهما
         $this->api('POST', "/$id/customers", ['customer_id' => $c->id, 'items' => [['quantity' => 1]]])
             ->assertStatus(422)
-            ->assertJsonPath('errors', fn ($e) => str_contains(json_encode($e, JSON_UNESCAPED_UNICODE), 'بالليرة'));
+            ->assertJsonPath('errors', fn ($e) => str_contains(json_encode($e, JSON_UNESCAPED_UNICODE), 'صورة أو سعر'));
     }
 
     public function test_edit_and_remove_item(): void

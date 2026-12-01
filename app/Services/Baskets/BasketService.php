@@ -79,11 +79,11 @@ class BasketService
      *
      * @param  list<array{product_name?: string, price_aed: float|string, quantity?: int, size?: string, color?: string, kind?: string, image?: UploadedFile|null}>  $items
      */
-    public function addCustomer(ProcurementBatch $basket, User $customer, array $items, ?string $note = null): PurchaseRequest
+    public function addCustomer(ProcurementBatch $basket, User $customer, array $items, ?string $note = null, array $terms = []): PurchaseRequest
     {
         $this->assertOpen($basket);
 
-        return DB::transaction(function () use ($basket, $customer, $items, $note) {
+        return DB::transaction(function () use ($basket, $customer, $items, $note, $terms) {
             $pr = PurchaseRequest::query()
                 ->where('procurement_batch_id', $basket->id)
                 ->where('customer_id', $customer->id)
@@ -99,6 +99,20 @@ class BasketService
                 'quoted_at' => now(),
             ]);
 
+            // المبلغ الكلي المتفق عليه («السعر 122 الف»): طلب ثانٍ لنفس الزبونة يُضاف على مبلغها
+            if (isset($terms['agreed_total_syp']) && $terms['agreed_total_syp'] !== null) {
+                $current = $pr->agreed_total_syp !== null
+                    ? (float) $pr->agreed_total_syp
+                    : (float) $pr->items()->get()->sum(fn ($i) => (float) $i->price_syp * $i->quantity);
+                $pr->agreed_total_syp = $current + (float) $terms['agreed_total_syp'];
+            }
+            if (! empty($terms['pickup_location'])) {
+                $pr->pickup_location = mb_substr($terms['pickup_location'], 0, 160);
+            }
+            if ($pr->isDirty()) {
+                $pr->save();
+            }
+
             foreach ($items as $item) {
                 $this->createItem($basket, $pr, $item);
             }
@@ -107,6 +121,23 @@ class BasketService
 
             return $pr->fresh(['items', 'customer', 'payments']);
         });
+    }
+
+    /** تعديل المبلغ الكلي المتفق عليه ومكان الاستلام (null للمبلغ = العودة لمجموع أسعار القطع) */
+    public function setTerms(ProcurementBatch $basket, PurchaseRequest $pr, array $terms): PurchaseRequest
+    {
+        $this->assertBelongs($basket, $pr);
+        if (array_key_exists('agreed_total_syp', $terms)) {
+            $this->assertOpen($basket);
+            $pr->agreed_total_syp = $terms['agreed_total_syp'];
+        }
+        if (array_key_exists('pickup_location', $terms)) {
+            $pr->pickup_location = $terms['pickup_location'] ? mb_substr($terms['pickup_location'], 0, 160) : null;
+        }
+        $pr->save();
+        $this->recalculate($basket);
+
+        return $pr->fresh();
     }
 
     public function addItem(ProcurementBatch $basket, PurchaseRequest $pr, array $item): PurchaseRequestItem
@@ -165,20 +196,20 @@ class BasketService
     }
 
     /** زبونة سريعة بالاسم والهاتف (كثير من الزبائن يأتون من واتساب بلا حساب). */
-    public function quickCustomer(string $name, string $phone): User
+    public function quickCustomer(string $name, ?string $phone): User
     {
-        $phone = preg_replace('/\D+/', '', $phone);
+        $phone = $phone !== null ? preg_replace('/\D+/', '', $phone) : null;
 
-        $existing = User::where('phone', $phone)->first();
+        $existing = $phone ? User::where('phone', $phone)->first() : null;
         if ($existing) {
             return $existing;
         }
 
         return User::create([
             'name' => $name,
-            'phone' => $phone,
+            'phone' => $phone ?: null,
             // بريد مؤقت على نطاق .invalid المحجوز — لا يستقبل رسائل أبداً، ويُستبدل عند تسجيلها بنفسها
-            'email' => 'guest-'.$phone.'-'.Str::lower(Str::random(6)).'@guest.wasla.invalid',
+            'email' => 'guest-'.($phone ?: 'np').'-'.Str::lower(Str::random(8)).'@guest.wasla.invalid',
             'password' => Hash::make(Str::random(40)),
             'role_id' => Role::where('name', 'customer')->value('id'),
             'is_active' => true,

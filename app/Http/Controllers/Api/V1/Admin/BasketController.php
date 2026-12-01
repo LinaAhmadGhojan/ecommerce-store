@@ -21,7 +21,7 @@ class BasketController extends Controller
 {
     private const ITEM_RULES = [
         'product_name' => ['nullable', 'string', 'max:255'],
-        'price_syp' => ['required', 'numeric', 'min:0', 'max:1000000000'], // سعر الزبونة بالليرة — الأساس
+        'price_syp' => ['nullable', 'numeric', 'min:0', 'max:1000000000'], // سعر الزبونة بالليرة — اختياري (يُسعَّر لاحقاً)
         'price_aed' => ['nullable', 'numeric', 'min:0', 'max:100000'],      // تكلفة شي إن — اختياري
         'quantity' => ['nullable', 'integer', 'min:1', 'max:500'],
         'size' => ['nullable', 'string', 'max:40'],
@@ -31,8 +31,8 @@ class BasketController extends Controller
     ];
 
     private const MESSAGES = [
-        'price_syp.required' => 'أدخلي سعر القطعة بالليرة.',
-        'items.*.price_syp.required' => 'أدخلي سعر كل قطعة بالليرة.',
+        'items.*.price_syp.required_without' => 'كل قطعة تحتاج صورة أو سعراً.',
+        'price_syp.required_without' => 'القطعة تحتاج صورة أو سعراً.',
         'items.required' => 'أضيفي قطعة واحدة على الأقل.',
         'image' => 'الملف يجب أن يكون صورة.',
         'items.*.image.image' => 'الملف يجب أن يكون صورة.',
@@ -116,8 +116,11 @@ class BasketController extends Controller
             'name' => ['required_without:customer_id', 'nullable', 'string', 'max:255'],
             'phone' => ['required_with:name', 'nullable', 'string', 'max:30'],
             'note' => ['nullable', 'string', 'max:1000'],
+            'agreed_total_syp' => ['nullable', 'numeric', 'min:0', 'max:1000000000'],
+            'pickup_location' => ['nullable', 'string', 'max:160'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
             ...collect(self::ITEM_RULES)->mapWithKeys(fn ($r, $k) => ["items.*.$k" => $r])->all(),
+            'items.*.price_syp' => ['nullable', 'required_without:items.*.image', 'numeric', 'min:0', 'max:1000000000'],
         ], self::MESSAGES + ['phone.required_with' => 'أدخلي هاتف الزبونة.']);
 
         $customer = isset($data['customer_id'])
@@ -129,10 +132,25 @@ class BasketController extends Controller
             $items[] = $item + ['image' => $request->file("items.$i.image")];
         }
 
-        $pr = $this->baskets->addCustomer($basket, $customer, $items, $data['note'] ?? null);
+        $pr = $this->baskets->addCustomer($basket, $customer, $items, $data['note'] ?? null, [
+            'agreed_total_syp' => $data['agreed_total_syp'] ?? null,
+            'pickup_location' => $data['pickup_location'] ?? null,
+        ]);
         app(\App\Services\Telegram\TeamChannel::class)->customerAdded($basket, $pr, $request->user());
 
         return response()->json($this->detail($basket), 201);
+    }
+
+    public function updateCustomer(Request $request, ProcurementBatch $basket, PurchaseRequest $purchaseRequest): JsonResponse
+    {
+        $data = $request->validate([
+            'agreed_total_syp' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:1000000000'],
+            'pickup_location' => ['sometimes', 'nullable', 'string', 'max:160'],
+        ]);
+
+        $this->baskets->setTerms($basket, $purchaseRequest, $data);
+
+        return response()->json($this->detail($basket));
     }
 
     public function removeCustomer(ProcurementBatch $basket, PurchaseRequest $purchaseRequest): JsonResponse
@@ -144,7 +162,7 @@ class BasketController extends Controller
 
     public function addItem(Request $request, ProcurementBatch $basket, PurchaseRequest $purchaseRequest): JsonResponse
     {
-        $data = $request->validate(self::ITEM_RULES, self::MESSAGES);
+        $data = $request->validate(['price_syp' => ['nullable', 'required_without:image', 'numeric', 'min:0', 'max:1000000000']] + self::ITEM_RULES, self::MESSAGES);
         $data['image'] = $request->file('image');
 
         $this->baskets->addItem($basket, $purchaseRequest, $data);
@@ -284,6 +302,8 @@ class BasketController extends Controller
                     'status' => $pr->status,
                     'customer' => ['id' => $pr->customer?->id, 'name' => $pr->customer?->name, 'phone' => $pr->customer?->phone],
                     'note' => $pr->admin_notes,
+                    'agreed_total_syp' => $pr->agreed_total_syp !== null ? (int) round((float) $pr->agreed_total_syp) : null,
+                    'pickup_location' => $pr->pickup_location,
                     'pieces' => $c['pieces'],
                     'total_aed' => $c['total_aed'],
                     'due_syp' => $c['due_syp'],
@@ -291,6 +311,7 @@ class BasketController extends Controller
                     'pending_syp' => $c['pending_syp'],
                     'balance_syp' => $c['balance_syp'],
                     'deposit_required_syp' => $c['deposit_required_syp'],
+                    'unpriced_items' => $c['unpriced_items'],
                     'items' => $pr->items->map(fn (PurchaseRequestItem $i) => [
                         'id' => $i->id,
                         'product_name' => $i->product_name,

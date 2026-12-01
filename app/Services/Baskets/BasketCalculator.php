@@ -20,7 +20,8 @@ use App\Models\PurchaseRequestPayment;
  *   التكلفة بالليرة     = طلبية شي إن × سعر الصرف المثبّت
  *   ربح وصلة            = المطلوب من الزبائن − التكلفة (يظهر فقط إن أُدخلت تكلفة كل القطع)
  *
- * قطعة قديمة بلا سعر بالليرة تُحسب بالطريقة السابقة: (الدرهم + نصيب الشحن) × الصرف + رسم وصلة.
+ * السعر اختياري: قطعة بلا سعر تُحسب 0 وتُعدّ «بلا سعر» (unpriced_items) حتى تُسعَّر من اللوحة.
+ * وإن كان للزبونة «مبلغ كلي متفق عليه» (agreed_total_syp) فهو المطلوب منها، ولا تُعدّ قطعها بلا سعر.
  */
 class BasketCalculator
 {
@@ -45,18 +46,23 @@ class BasketCalculator
         $dueTotal = $paidTotal = $balanceTotal = 0;
         $withoutDeposit = 0;
         $depositPercent = app(\App\Services\Admin\PanelSettings::class)->depositPercent();
+        $unpriced = 0;
 
         foreach ($requests as $pr) {
             $lines = [];
             $customerAed = 0.0;
             $customerSyp = 0;
+            $customerUnpriced = 0;
 
             foreach ($pr->items as $item) {
                 $hasCost = $item->price_aed !== null;
                 $unitAed = $hasCost ? (float) $item->price_aed + $sharePerPiece : null;
-                $unitSyp = $item->price_syp !== null
-                    ? (int) round((float) $item->price_syp)
-                    : (int) round(((float) $item->price_aed + $sharePerPiece) * $rate + $this->feeFor($basket, $item->kind));
+                // قطعة بلا سعر بعد = 0 (تُعدّ «بلا سعر» وتُسعَّر لاحقاً من اللوحة)
+                $unitSyp = $item->price_syp !== null ? (int) round((float) $item->price_syp) : 0;
+                if ($item->price_syp === null && $pr->agreed_total_syp === null) {
+                    $unpriced += $item->quantity;
+                    $customerUnpriced += $item->quantity;
+                }
                 $lineSyp = $unitSyp * $item->quantity;
 
                 $customerAed += ($unitAed ?? 0) * $item->quantity;
@@ -69,6 +75,11 @@ class BasketCalculator
                     'line_aed' => $unitAed !== null ? round($unitAed * $item->quantity, 2) : null,
                     'line_syp' => $lineSyp,
                 ];
+            }
+
+            // مبلغ كلي متفق عليه للزبونة يغلب مجموع أسعار القطع (هكذا يعمل فريق وصلة: «السعر 122 الف»)
+            if ($pr->agreed_total_syp !== null) {
+                $customerSyp = (int) round((float) $pr->agreed_total_syp);
             }
 
             $paid = (int) round((float) $pr->payments->where('status', PurchaseRequestPayment::STATUS_CONFIRMED)->sum('amount_syp'));
@@ -92,6 +103,7 @@ class BasketCalculator
                 'pending_syp' => $pending,
                 'balance_syp' => $balance,
                 'deposit_required_syp' => $depositRequired,
+                'unpriced_items' => $customerUnpriced,
                 'lines' => $lines,
             ];
         }
@@ -120,6 +132,7 @@ class BasketCalculator
                 'margin_syp' => $costComplete && $pieces > 0 ? $dueTotal - (int) round($totalAed * $rate) : null,
                 'customers_without_deposit' => $withoutDeposit,   // دفعن أقل من نسبة العربون
                 'deposit_percent' => $depositPercent,
+                'unpriced_items' => $unpriced,                     // قطع بلا سعر بعد
             ],
             'customers' => $customers,
         ];
@@ -160,12 +173,5 @@ class BasketCalculator
         $basket->forceFill(['total_aed' => $result['summary']['total_aed']])->saveQuietly();
 
         return $result;
-    }
-
-    private function feeFor(ProcurementBatch $basket, ?string $kind): float
-    {
-        return $kind === PurchaseRequestItem::KIND_ACCESSORY
-            ? (float) $basket->accessory_fee_syp
-            : (float) $basket->product_fee_syp;
     }
 }
