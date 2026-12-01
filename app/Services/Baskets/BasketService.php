@@ -66,7 +66,8 @@ class BasketService
             throw ValidationException::withMessages(['basket' => 'السلة مُسكّرة — لا يمكن تغيير الكراتين أو الأسعار بعد التسكير.']);
         }
 
-        $basket->fill(array_intersect_key($data, array_flip(['title', 'starts_at', 'ends_at', 'notes', ...$moneyFields])));
+        // سعر شي إن ممكن يتعدّل حتى بعد التسكير (الفاتورة أحياناً بتوصل بعدين)
+        $basket->fill(array_intersect_key($data, array_flip(['title', 'starts_at', 'ends_at', 'notes', 'shein_total_aed', ...$moneyFields])));
         $basket->save();
 
         return $this->recalculate($basket);
@@ -268,7 +269,8 @@ class BasketService
      *
      * @return array{basket: ProcurementBatch, next: ProcurementBatch}
      */
-    public function close(ProcurementBatch $basket, User $by): array
+    /** @param  array{0: Carbon, 1: Carbon}|null  $eta  موعد يدوي بدل الحساب التلقائي */
+    public function close(ProcurementBatch $basket, User $by, ?array $eta = null): array
     {
         $this->assertOpen($basket);
 
@@ -280,7 +282,7 @@ class BasketService
             throw ValidationException::withMessages(['cartons_count' => 'أدخلي عدد الكراتين قبل التسكير حتى يُحسب الشحن.']);
         }
 
-        return DB::transaction(function () use ($basket, $by) {
+        return DB::transaction(function () use ($basket, $by, $eta) {
             $this->recalculate($basket);
 
             $basket->forceFill([
@@ -293,7 +295,7 @@ class BasketService
                 ->whereNotIn('status', [PurchaseRequest::STATUS_CANCELLED, PurchaseRequest::STATUS_REJECTED])
                 ->update(['status' => PurchaseRequest::STATUS_PURCHASING]);
 
-            $this->advanceStage($basket, 'ordered', $by);
+            $this->advanceStage($basket, 'ordered', $by, eta: $eta);
             app(\App\Services\Marketing\CommissionService::class)->onBasketClosed($basket);
             app(\App\Services\Telegram\TeamChannel::class)->basketClosed($basket, $by);
 
@@ -307,7 +309,7 @@ class BasketService
     }
 
     /** تحديث مرحلة السلة بضغطة: يتحرك الموعد المتوقع ويصل إشعار لكل زبائنها. */
-    public function advanceStage(ProcurementBatch $basket, string $stageKey, User $by, ?string $note = null, ?Carbon $at = null): StageEvent
+    public function advanceStage(ProcurementBatch $basket, string $stageKey, User $by, ?string $note = null, ?Carbon $at = null, ?array $eta = null): StageEvent
     {
         if ($basket->isOpen()) {
             throw ValidationException::withMessages(['stage' => 'سكّري السلة أولاً، ثم حدّثي مراحل الشحن.']);
@@ -319,7 +321,7 @@ class BasketService
         }
 
         $at ??= now();
-        [$from, $to] = $this->etaFrom($stage, $at);
+        [$from, $to] = $eta ?? $this->etaFrom($stage, $at);
 
         $event = StageEvent::create([
             'procurement_batch_id' => $basket->id,

@@ -385,15 +385,24 @@ class TelegramBasketBotTest extends TestCase
 
     // ── تسكير السلة من البوت ──────────────────────────
 
-    public function test_close_basket_from_bot_asks_cartons_then_confirms(): void
+    public function test_close_basket_asks_shein_price_cartons_fee_and_eta(): void
     {
         $this->staff();
         $this->photo("الاسم لمى\nالسعر 100 الف");
 
         $this->say(BasketBot::BTN_CLOSE);
+        $this->assertStringContainsString('سعر طلبية شي إن', $this->lastText());
+        $this->say('1,250.50');
         $this->assertStringContainsString('كرتون', $this->lastText());
-        $this->say('2');
-        $this->assertStringContainsString('تسكير', $this->lastText());
+        $this->say('٢');
+        $this->assertStringContainsString('سعر الكرتون', $this->lastText());
+        $this->say('150');
+        $this->assertStringContainsString('موعد وصول', $this->lastText());
+        $this->say('18-20/12/2099');
+        $text = $this->lastText();
+        $this->assertStringContainsString('1,250.50 د.إ', $text);
+        $this->assertStringContainsString('2 × 150 د.إ = 300 د.إ', $text);
+        $this->assertStringContainsString('18–20 كانون الأول', $text);
         $this->assertTrue(ProcurementBatch::first()->isOpen());
 
         $this->say(BasketBot::BTN_CONFIRM_CLOSE);
@@ -401,9 +410,41 @@ class TelegramBasketBotTest extends TestCase
         $closed = ProcurementBatch::orderBy('id')->first();
         $this->assertFalse($closed->isOpen());
         $this->assertSame(2, $closed->cartons_count);
+        $this->assertEquals(150, $closed->carton_fee_aed);
+        $this->assertEquals(1250.5, $closed->shein_total_aed);
+        $this->assertSame('2099-12-18', $closed->eta_from->toDateString());
+        $this->assertSame('2099-12-20', $closed->eta_to->toDateString());
         $this->assertSame(2, ProcurementBatch::count());                 // انفتحت سلة جديدة
         $this->assertStringContainsString('تسكّرت', $this->lastText());
         $this->assertSame(1, AuditLog::where('action', 'telegram.baskets.close')->count());
+    }
+
+    public function test_close_with_skip_and_auto_eta(): void
+    {
+        $this->staff();
+        $this->photo("الاسم لمى\nالسعر 100 الف");
+
+        $this->say(BasketBot::BTN_CLOSE);
+        $this->say(BasketBot::BTN_SKIP);
+        $this->say('1');
+        $this->say('165');
+        $this->say('⏱️ تلقائي: x');
+        $this->assertStringContainsString('ما انكتبت', $this->lastText());
+        $this->say(BasketBot::BTN_CONFIRM_CLOSE);
+
+        $closed = ProcurementBatch::orderBy('id')->first();
+        $this->assertFalse($closed->isOpen());
+        $this->assertNull($closed->shein_total_aed);
+        $this->assertNotNull($closed->eta_from);
+    }
+
+    public function test_eta_parser(): void
+    {
+        $this->assertNull(BasketBot::parseEta('بكرا'));
+        $this->assertNull(BasketBot::parseEta('31/2'));
+        [$f, $t] = BasketBot::parseEta('٢٠/١٢/2099');
+        $this->assertSame('2099-12-20', $f->toDateString());
+        $this->assertSame('2099-12-20', $t->toDateString());
     }
 
     public function test_close_with_empty_basket_says_so(): void

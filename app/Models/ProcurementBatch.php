@@ -35,6 +35,7 @@ class ProcurementBatch extends Model
         'title',
         'status',
         'total_aed',
+        'shein_total_aed',
         'external_order_ref',
         'notes',
         'purchased_at',
@@ -57,6 +58,7 @@ class ProcurementBatch extends Model
 
     protected $casts = [
         'total_aed' => 'float',
+        'shein_total_aed' => 'float',
         'purchased_at' => 'datetime',
         'starts_at' => 'date',
         'ends_at' => 'date',

@@ -105,6 +105,7 @@ class BasketController extends Controller
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'cartons_count' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:200'],
             'carton_fee_aed' => ['sometimes', 'numeric', 'min:0', 'max:10000'],
+            'shein_total_aed' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:10000000'],
             'exchange_rate' => ['sometimes', 'numeric', 'min:0.0001'],
         ], self::MESSAGES);
 
