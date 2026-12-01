@@ -92,7 +92,8 @@ class BasketBot
 
     private function route(int $chatId, User $user, array $msg): void
     {
-        $text = trim((string) ($msg['text'] ?? ''));
+        $text = $this->canonical(trim((string) ($msg['text'] ?? '')));
+        $msg['text'] = $text;
         $caption = trim((string) ($msg['caption'] ?? ''));
         $state = $this->state($chatId);
         $step = $state['step'] ?? 'idle';
@@ -156,7 +157,7 @@ class BasketBot
 
                 return;
             }
-            if ($group && ! empty($msg['photo']) && $this->albumPhoto($chatId, $user, $msg, $group)) {
+            if ($group && $this->hasImage($msg) && $this->albumPhoto($chatId, $user, $msg, $group)) {
                 return; // صورة إضافية من ألبوم منشور
             }
         }
@@ -181,7 +182,7 @@ class BasketBot
     private function onPost(int $chatId, User $user, array $post, array $msg, ?string $group): void
     {
         $paths = [];
-        if (! empty($msg['photo'])) {
+        if ($this->hasImage($msg)) {
             $paths[] = $this->download($msg);
         }
         // صور ألبوم وصلت قبل الصورة التي تحمل النص
@@ -601,7 +602,7 @@ class BasketBot
             return;
         }
 
-        if (empty($msg['photo'])) {
+        if (! $this->hasImage($msg)) {
             $this->tg->send($chatId, 'ابعتي <b>صورة القطعة</b> — أو اضغطي «'.self::BTN_DONE.'».');
 
             return;
@@ -695,11 +696,43 @@ class BasketBot
             ?? $this->baskets->create([], $user);
     }
 
+    /**
+     * تلغرام (خاصة على الكمبيوتر) قد يرسل الإيموجي بترميز مختلف (مثلاً ✅ مع U+FE0F)،
+     * فنتعرّف على الزر من كلماته: «✅ تم» = «تم».
+     */
+    private function canonical(string $text): string
+    {
+        $key = fn (string $t) => preg_replace('/[^\p{Arabic}\p{L}\p{N}]+/u', '', $t);
+        $k = $key($text);
+        if ($k === '' || mb_strlen($k) > 40) {
+            return $text;
+        }
+        foreach ([self::BTN_NEW, self::BTN_BASKET, self::BTN_DONE, self::BTN_CANCEL, self::BTN_SKIP, self::BTN_CLOSE,
+            self::BTN_CONFIRM_CLOSE, self::BTN_SUMMARY, self::BTN_CHANNEL] as $button) {
+            if ($key($button) === $k) {
+                return $button;
+            }
+        }
+
+        return $text;
+    }
+
+    /** صورة عادية أو صورة مرسلة «كملف» (Document بصيغة صورة) */
+    private function hasImage(array $msg): bool
+    {
+        return ! empty($msg['photo'])
+            || str_starts_with((string) ($msg['document']['mime_type'] ?? ''), 'image/');
+    }
+
     private function download(array $msg): string
     {
-        $largest = collect($msg['photo'])->sortByDesc(fn ($p) => ($p['width'] ?? 0) * ($p['height'] ?? 0))->first();
+        if (! empty($msg['photo'])) {
+            $largest = collect($msg['photo'])->sortByDesc(fn ($p) => ($p['width'] ?? 0) * ($p['height'] ?? 0))->first();
 
-        return $this->tg->downloadPhoto($largest['file_id'], 'baskets/telegram');
+            return $this->tg->downloadPhoto($largest['file_id'], 'baskets/telegram');
+        }
+
+        return $this->tg->downloadPhoto($msg['document']['file_id'], 'baskets/telegram');
     }
 
     private function basketSummary(): string
