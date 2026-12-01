@@ -59,6 +59,8 @@ class PurchaseRequest extends Model
         'estimated_price_syp',
         'final_price',
         'final_price_syp',
+        'agreed_total_syp',
+        'pickup_location',
         'exchange_rate',
         'quoted_at',
         'customer_approved_at',

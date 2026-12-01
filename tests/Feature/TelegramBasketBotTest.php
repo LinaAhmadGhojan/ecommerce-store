@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AuditLog;
 use App\Models\ExchangeRate;
 use App\Models\ProcurementBatch;
+use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestItem;
 use App\Models\Role;
 use App\Models\User;
@@ -59,13 +60,14 @@ class TelegramBasketBotTest extends TestCase
         app(BasketBot::class)->handle(['update_id' => 1, 'message' => ['chat' => ['id' => $from, 'type' => 'private'], 'from' => ['id' => $from], 'text' => $text]]);
     }
 
-    private function photo(string $caption): void
+    private function photo(string $caption, ?string $group = null): void
     {
-        app(BasketBot::class)->handle(['update_id' => 2, 'message' => [
+        app(BasketBot::class)->handle(['update_id' => 2, 'message' => array_filter([
             'chat' => ['id' => self::STAFF_TG, 'type' => 'private'], 'from' => ['id' => self::STAFF_TG],
             'photo' => [['file_id' => 'small', 'width' => 90, 'height' => 90], ['file_id' => 'big', 'width' => 1280, 'height' => 960]],
             'caption' => $caption,
-        ]]);
+            'media_group_id' => $group,
+        ], fn ($v) => $v !== null && $v !== '')]);
     }
 
     private function lastText(): string
@@ -119,34 +121,91 @@ class TelegramBasketBotTest extends TestCase
 
     // ── المحادثة الكاملة ─────────────────────────────
 
-    public function test_full_flow_adds_new_customer_with_photos_to_open_basket_and_posts_to_team(): void
+    public function test_guided_flow_photos_without_prices_then_total(): void
     {
         $this->staff();
 
         $this->say(BasketBot::BTN_NEW);
         $this->say('لمى');
         $this->say('0944-111-222');
-        $this->photo('8000 M');
-        $this->say('5,000 ×2 حلق');
+        $this->photo('');                 // صورة بلا سعر — مقبولة
+        $this->photo('8000 M');           // السعر تحت الصورة اختياري
         $this->say(BasketBot::BTN_DONE);
+        $this->assertStringContainsString('المجموع الكلي', $this->lastText());
+        $this->say('20 الف');
 
         $this->assertStringContainsString('لمى', $this->lastText());
-        $this->assertStringContainsString('18,000', $this->lastText()); // 8,000 + 5,000×2
+        $this->assertStringContainsString('20,000', $this->lastText());
 
-        $basket = ProcurementBatch::firstOrFail();                       // فُتحت سلة لأنه لا يوجد سلة مفتوحة
+        $basket = ProcurementBatch::firstOrFail();
         $this->assertTrue($basket->isOpen());
-        $customer = User::where('phone', '0944111222')->firstOrFail();
-        $this->assertSame('لمى', $customer->name);
+        $this->assertSame('لمى', User::where('phone', '0944111222')->value('name'));
+        $this->assertCount(2, PurchaseRequestItem::all());
+        Storage::disk('public')->assertExists(PurchaseRequestItem::first()->image_path);
+        $this->assertEquals(20000, PurchaseRequest::first()->agreed_total_syp); // المجموع الكلي يشمل كل الصور
 
-        $items = PurchaseRequestItem::orderBy('id')->get();
-        $this->assertCount(2, $items);
-        $this->assertEquals(8000, $items[0]->price_syp);
-        Storage::disk('public')->assertExists($items[0]->image_path);
-        $this->assertSame(2, $items[1]->quantity);
-
-        // نُشرت في قناة الفريق (ألبوم بالصورة)، وسُجّلت في سجل النشاط
         $this->assertNotEmpty(array_filter($this->sent, fn ($s) => str_contains($s['url'], 'sendMediaGroup')));
         $this->assertSame(1, AuditLog::where('action', 'telegram.baskets.customers.add')->count());
+    }
+
+    // ── المنشور الجاهز (كما في القناة) ────────────────
+
+    public function test_channel_style_post_exactly_as_the_team_writes_it(): void
+    {
+        $this->staff();
+        $this->photo("الاسم وعد المطلق\nالسعر ١٢٢ الف\nالرعبون\nالباقي\nمكان الاستلام انخل");
+
+        $pr = PurchaseRequest::with('customer', 'items')->firstOrFail();
+        $this->assertSame('وعد المطلق', $pr->customer->name);
+        $this->assertEquals(122000, $pr->agreed_total_syp);
+        $this->assertSame('انخل', $pr->pickup_location);
+        $this->assertCount(1, $pr->items);
+        $this->assertEquals(122000, $pr->final_price_syp);              // المطلوب = السعر الكلي
+        $this->assertStringContainsString('122,000', $this->lastText());
+        $this->assertStringContainsString('انخل', $this->lastText());
+    }
+
+    public function test_post_with_deposit_records_a_payment_and_balance(): void
+    {
+        $this->staff();
+        $this->photo("الاسم: سارة\nالهاتف 0933-222-333\nالسعر 100 الف\nالعربون 40 الف شام كاش");
+
+        $pr = PurchaseRequest::firstOrFail();
+        $payment = $pr->payments()->firstOrFail();
+        $this->assertEquals(40000, $payment->amount_syp);
+        $this->assertSame('sham_cash', $payment->method);
+        $this->assertStringContainsString('60,000', $this->lastText());   // الباقي
+    }
+
+    public function test_album_photos_all_go_to_the_same_customer(): void
+    {
+        $this->staff();
+        $this->photo('', 'album-1');                                       // وصلت قبل النص
+        $this->photo("الاسم هبة\nالسعر 90 الف", 'album-1');               // الصورة التي تحمل النص
+        $this->photo('', 'album-1');                                       // بعده
+
+        $this->assertSame(1, PurchaseRequest::count());
+        $this->assertSame(3, PurchaseRequestItem::count());
+        $this->assertEquals(90000, PurchaseRequest::first()->final_price_syp);
+    }
+
+    public function test_second_post_for_same_name_in_same_basket_adds_to_her_total(): void
+    {
+        $this->staff();
+        $this->photo("الاسم وعد\nالسعر 50 الف");
+        $this->photo("الاسم وعد\nالسعر 30 الف");
+
+        $this->assertSame(1, User::where('name', 'وعد')->count());
+        $this->assertEquals(80000, PurchaseRequest::first()->agreed_total_syp);
+    }
+
+    public function test_post_without_price_is_saved_and_flagged(): void
+    {
+        $this->staff();
+        $this->photo("الاسم رنا\nمكان الاستلام دمشق");
+
+        $this->assertSame(1, PurchaseRequestItem::count());
+        $this->assertStringContainsString('ما في سعر', $this->lastText());
     }
 
     public function test_existing_customer_by_phone_and_existing_open_basket(): void
@@ -158,26 +217,12 @@ class TelegramBasketBotTest extends TestCase
         $this->say(BasketBot::BTN_NEW);
         $this->say('0933000111');                // رقم موجود ← الزبونة نفسها مباشرة
         $this->assertStringContainsString('سارة', $this->lastText());
-        $this->say('9000');
+        $this->photo('9000');
         $this->say(BasketBot::BTN_DONE);
 
         $this->assertSame(1, ProcurementBatch::count());
         $this->assertSame($open->id, PurchaseRequestItem::first()->purchaseRequest->procurement_batch_id);
         $this->assertSame(1, User::where('phone', '0933000111')->count());
-    }
-
-    public function test_photo_without_price_asks_again_and_saves_nothing(): void
-    {
-        $this->staff();
-        $this->say(BasketBot::BTN_NEW);
-        $this->say('هبة');
-        $this->say('0944555666');
-        $this->photo('');
-
-        $this->assertStringContainsString('بلا سعر', $this->lastText());
-        $this->say(BasketBot::BTN_DONE);
-        $this->assertStringContainsString('ما في قطع', $this->lastText());
-        $this->assertSame(0, PurchaseRequestItem::count());
     }
 
     public function test_cancel_discards_downloaded_photos(): void

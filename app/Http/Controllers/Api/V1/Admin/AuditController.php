@@ -18,6 +18,7 @@ class AuditController extends Controller
         'api.v1.admin.baskets.close' => 'تسكير سلة',
         'api.v1.admin.baskets.customers.add' => 'إضافة زبونة لسلة',
         'api.v1.admin.baskets.customers.remove' => 'إزالة زبونة من سلة',
+        'api.v1.admin.baskets.customers.update' => 'تعديل مبلغ زبونة أو مكان استلامها',
         'api.v1.admin.baskets.items.add' => 'إضافة قطعة',
         'api.v1.admin.baskets.items.update' => 'تعديل قطعة',
         'api.v1.admin.baskets.items.remove' => 'حذف قطعة',
@@ -42,6 +43,7 @@ class AuditController extends Controller
         'api.v1.admin.staff.update' => 'تعديل حساب موظف (دور/إيقاف)',
         'api.v1.admin.staff.password' => 'تغيير كلمة مرور موظف',
         'telegram.baskets.customers.add' => 'إضافة زبونة لسلة (من بوت تلغرام)',
+        'telegram.baskets.payments.add' => 'تسجيل عربون (من بوت تلغرام)',
     ];
 
     /** رابط العنصر داخل اللوحة */

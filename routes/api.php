@@ -302,6 +302,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::patch('/{basket}', [V1AdminBasketController::class, 'update'])->whereNumber('basket')->name('update');
                 Route::post('/{basket}/customers', [V1AdminBasketController::class, 'addCustomer'])->name('customers.add');
                 Route::delete('/{basket}/customers/{purchaseRequest}', [V1AdminBasketController::class, 'removeCustomer'])->name('customers.remove');
+                Route::patch('/{basket}/customers/{purchaseRequest}', [V1AdminBasketController::class, 'updateCustomer'])->name('customers.update');
                 Route::post('/{basket}/customers/{purchaseRequest}/items', [V1AdminBasketController::class, 'addItem'])->name('items.add');
                 Route::post('/{basket}/customers/{purchaseRequest}/payments', [V1AdminBasketController::class, 'recordPayment'])->name('payments.add');
                 Route::post('/{basket}/items/{item}', [V1AdminBasketController::class, 'updateItem'])->name('items.update'); // POST لأن الطلب قد يحمل صورة

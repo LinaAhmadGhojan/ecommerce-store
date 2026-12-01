@@ -35,7 +35,9 @@ class TeamChannel
             $c = $this->calculator->calculate($basket->fresh())['customers'][$pr->id] ?? null;
 
             $caption = "🛍️ <b>{$pr->customer?->name}</b> · {$basket->title}\n".
-                ($c ? "القطع: {$c['pieces']}\nالمطلوب: ".number_format($c['due_syp'])." ل.س\nالمدفوع: ".number_format($c['paid_syp'])." ل.س\nالباقي: <b>".number_format($c['balance_syp']).' ل.س</b>' : '').
+                ($c ? "الصور: {$c['pieces']}\nالمطلوب: ".number_format($c['due_syp'])." ل.س\nالمدفوع: ".number_format($c['paid_syp'])." ل.س\nالباقي: <b>".number_format($c['balance_syp']).' ل.س</b>' : '').
+                ($pr->pickup_location ? "\nالاستلام: {$pr->pickup_location}" : '').
+                ($c && $c['due_syp'] === 0 ? "\n⚠️ بلا سعر بعد" : '').
                 "\nأضافتها: {$by->name}";
 
             $this->tg->sendAlbum(config('telegram.team_chat_id'), $pr->items->pluck('image_path')->filter()->values()->all(), $caption);
