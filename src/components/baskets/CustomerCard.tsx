@@ -15,7 +15,8 @@ export function CustomerCard({ basketId, c, open: basketOpen }: { basketId: numb
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<ActionResult>(undefined);
 
-  const noDeposit = c.paid_syp === 0 && c.due_syp > 0;
+  // تحت نسبة العربون (من الإعدادات): «بلا عربون» إن لم تدفع شيئاً، «عربون ناقص» إن دفعت أقل
+  const noDeposit = c.due_syp > 0 && c.paid_syp < c.deposit_required_syp;
 
   const del = (fn: () => Promise<ActionResult>, confirmText: string) => {
     if (!confirm(confirmText)) return;
@@ -33,7 +34,7 @@ export function CustomerCard({ basketId, c, open: basketOpen }: { basketId: numb
         <div className="min-w-0 flex-1">
           <p className="truncate font-bold">
             {c.customer.name ?? "—"}{" "}
-            {noDeposit && <span className="ms-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">بلا عربون</span>}
+            {noDeposit && <span className="ms-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">{c.paid_syp === 0 ? "بلا عربون" : "عربون ناقص"}</span>}
           </p>
           <p className="text-sm text-muted">
             {formatNumber(c.pieces)} قطعة · <span dir="ltr">{c.customer.phone}</span>

@@ -92,7 +92,7 @@ async function BasketView({ id }: { id: number }) {
       {s.customers_without_deposit > 0 && (
         <p className="mt-4 flex items-center gap-2 rounded-xl bg-gold-100 px-3 py-2 text-sm font-semibold text-gold-600">
           <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-          {s.customers_without_deposit} زبونة بلا عربون بعد.
+          {s.customers_without_deposit} زبونة دفعت أقل من العربون ({s.deposit_percent}%).
         </p>
       )}
 
