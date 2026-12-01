@@ -238,6 +238,27 @@ class AdminOrdersTest extends TestCase
         $this->assertSame('قبلنا طلب الإكسبرس', $this->customer->notifications()->first()->data['title']);
     }
 
+    public function test_express_detail_shows_items_quote_and_arabic_labels(): void
+    {
+        $id = DB::table('express_errand_requests')->insertGetId([
+            'user_id' => $this->customer->id, 'reference' => 'MSH-1', 'service_type' => 'local_errand', 'category' => 'grocery', 'urgency' => 'urgent',
+            'items' => json_encode([['name' => 'موز', 'qty' => '1 كيلو'], ['name' => 'خبز', 'qty' => '2'], ['name' => '', 'qty' => '']]),
+            'quote_breakdown' => json_encode(['lines' => [['label' => 'أجور مشوار · بقالة', 'amount_syp' => 20000]], 'disclaimer' => 'الفاتورة عند الاستلام']),
+            'quote_total_syp' => 20000, 'delivery_address' => 'اللاذقية', 'contact_phone' => '0933', 'status' => 'pending',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->as('admin')->getJson("/api/v1/admin/orders/express/{$id}")->assertOk()
+            ->assertJsonCount(2, 'items')
+            ->assertJsonPath('items.0.name', 'موز')
+            ->assertJsonPath('items.0.variant', '1 كيلو')
+            ->assertJsonPath('quote.lines.0.amount_syp', 20000)
+            ->assertJsonPath('quote.total_syp', 20000)
+            ->assertJsonPath('order.service_type', 'مشوار (شراء وتوصيل)')
+            ->assertJsonPath('order.category', 'بقالة')
+            ->assertJsonPath('order.urgency', 'مستعجل');
+    }
+
     public function test_link_detail_shows_basket_and_balance(): void
     {
         $id = $this->link('purchasing');

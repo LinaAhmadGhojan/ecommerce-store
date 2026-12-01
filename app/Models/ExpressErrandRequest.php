@@ -25,6 +25,25 @@ class ExpressErrandRequest extends Model
         self::STATUS_CANCELLED => 'ملغي',
     ];
 
+    public const SERVICE_LABELS = [
+        'local_errand' => 'مشوار (شراء وتوصيل)',
+        'parcel_receive' => 'استلام طرد',
+        'parcel_send' => 'إرسال طرد',
+    ];
+
+    public const CATEGORY_LABELS = [
+        'grocery' => 'بقالة',
+        'pharmacy' => 'صيدلية',
+        'produce' => 'خضرة',
+        'household' => 'منزل',
+        'other' => 'أخرى',
+    ];
+
+    public const URGENCY_LABELS = [
+        'normal' => 'عادي',
+        'urgent' => 'مستعجل',
+    ];
+
     /** الانتقالات المسموحة من لوحة الإدارة */
     public const TRANSITIONS = [
         self::STATUS_PENDING => [self::STATUS_ACCEPTED, self::STATUS_CANCELLED],
