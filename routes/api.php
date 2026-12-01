@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\VendorController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\V1\Admin\AuthController as V1AdminAuthController;
 use App\Http\Controllers\Api\V1\Admin\BasketController as V1AdminBasketController;
+use App\Http\Controllers\Api\V1\Admin\AuditController as V1AdminAuditController;
 use App\Http\Controllers\Api\V1\Admin\AlertController as V1AdminAlertController;
 use App\Http\Controllers\Api\V1\Admin\MarketerController as V1AdminMarketerController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as V1AdminSettingsController;
@@ -221,9 +222,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     */
     Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/login', [V1AdminAuthController::class, 'login'])
-            ->middleware('throttle:5,1')->name('login');
+            ->middleware(['throttle:5,1', 'panel.audit'])->name('login');
 
-        Route::middleware(['auth:sanctum', 'panel'])->group(function () {
+        // panel.audit: كل تغيير يُسجَّل في سجل النشاط (من، ماذا، متى)
+        Route::middleware(['auth:sanctum', 'panel', 'panel.audit'])->group(function () {
             Route::get('/me', [V1AdminAuthController::class, 'me'])->name('me');
             Route::post('/logout', [V1AdminAuthController::class, 'logout'])->name('logout');
             Route::get('/overview', V1AdminOverviewController::class)
@@ -254,6 +256,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::put('/general', [V1AdminSettingsController::class, 'updateGeneral'])->name('general');
                 Route::put('/stages/{stage}', [V1AdminSettingsController::class, 'updateStage'])->name('stages');
             });
+            Route::get('/audit', [V1AdminAuditController::class, 'index'])->middleware('can:staff.manage')->name('audit');
             Route::middleware('can:staff.manage')->prefix('staff')->name('staff.')->group(function () {
                 Route::get('/', [V1AdminSettingsController::class, 'staff'])->name('index');
                 Route::post('/', [V1AdminSettingsController::class, 'createStaff'])->name('store');
