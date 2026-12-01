@@ -46,22 +46,31 @@
 </tr></table>
 
 @foreach ($rows as $r)
-    <table style="width:100%; border-collapse:collapse; margin-top:3mm; border:0.3mm solid #D7E6E7; page-break-inside:avoid;">
+    @if (! $loop->first)
+        <div style="margin:6mm 0 0; border-top:0.6mm dashed #8AA5A8; height:1mm;"></div>
+    @endif
+    <table style="width:100%; border-collapse:collapse; margin-top:3mm; border:0.5mm solid #013E45; page-break-inside:avoid;">
+        {{-- شريط الزبونة: لازم يبيّن من بعيد إنو هون بلّشت زبونة جديدة --}}
+        <tr style="background:#013E45;">
+            <td style="width:16mm; padding:2.5mm; text-align:center; background:#FFC933; font-family:mont; font-size:20pt; color:#013E45;">{{ $r['seq'] }}</td>
+            <td colspan="3" style="padding:2mm 3mm; color:#fff;">
+                <span style="font-family:cairoblack; font-size:17pt;">{{ $r['name'] }}</span>
+                @if ($r['phone'])&nbsp;&nbsp;<span style="font-family:mont; font-size:10pt; color:#BFE3E6;"><bdo dir="ltr">{{ $r['phone'] }}</bdo></span>@endif
+            </td>
+            <td style="width:26mm; padding:2mm; text-align:center; color:#BFE3E6; font-size:8.5pt;">زبونة {{ $r['seq'] }} من {{ count($rows) }}</td>
+            <td style="width:14mm; padding:2mm; text-align:center; color:#fff;"><div style="font-size:7.5pt;">فُرزت</div><table style="border-collapse:collapse; margin:0 auto;"><tr><td style="width:6.5mm; height:6.5mm; border:0.6mm solid #fff; padding:0;">&nbsp;</td></tr></table></td>
+        </tr>
         <tr style="background:#E3F4F5;">
-            <td style="width:9mm; padding:2mm; font-family:mont; font-size:13pt; color:#016D77; text-align:center;">{{ $r['seq'] }}</td>
-            <td style="padding:2mm 1mm;">
-                <span style="font-weight:bold; font-size:12pt;">{{ $r['name'] }}</span>
-                @if ($r['phone'])&nbsp; <span class="ph"><bdo dir="ltr">{{ $r['phone'] }}</bdo></span>@endif
-                <br><span style="font-size:9pt;">{{ $r['pieces'] }} قطعة</span>
+            <td colspan="2" style="padding:2mm 3mm;">
+                <span style="font-weight:bold;">{{ $r['pieces'] }} قطعة</span>
                 @if ($r['pickup']) · <span class="pin">الاستلام: {{ $r['pickup'] }}</span>@endif
                 @if ($r['paid'] <= 0 && $r['due'] > 0) &nbsp;<span class="tag red">بلا عربون</span>@elseif ($r['paid'] < $r['deposit_required']) &nbsp;<span class="tag">العربون ناقص</span>@endif
-                @if ($r['unpriced'] > 0) <span class="tag">{{ $r['unpriced'] }} بلا سعر</span>@endif
+                @if ($r['unpriced'] > 0) &nbsp;<span class="tag">{{ $r['unpriced'] }} بلا سعر</span>@endif
                 @if ($r['note'])<br><span class="note">{{ $r['note'] }}</span>@endif
             </td>
-            <td style="width:24mm; padding:2mm 1mm; text-align:center;"><div style="font-size:7.5pt; color:#5A7275;">المطلوب</div><div class="num">{{ $n($r['due']) }}</div></td>
-            <td style="width:24mm; padding:2mm 1mm; text-align:center;"><div style="font-size:7.5pt; color:#5A7275;">المدفوع</div><div class="num">{{ $n($r['paid']) }}</div></td>
-            <td style="width:26mm; padding:2mm 1mm; text-align:center; background:{{ $r['balance'] > 0 ? '#FFF6D6' : '#E6F6EC' }};"><div style="font-size:7.5pt; color:#5A7275;">الباقي</div><div class="num {{ $r['balance'] > 0 ? 'bal' : 'zero' }}">{{ $r['balance'] > 0 ? $n($r['balance']) : 'مدفوع' }}</div></td>
-            <td style="width:13mm; padding:2mm; text-align:center;"><div style="font-size:7.5pt; color:#5A7275;">فُرز</div><table style="border-collapse:collapse; margin:0 auto;"><tr><td style="width:6mm; height:6mm; border:0.5mm solid #016D77; padding:0;">&nbsp;</td></tr></table></td>
+            <td style="width:26mm; padding:2mm 1mm; text-align:center;"><div style="font-size:7.5pt; color:#5A7275;">المطلوب</div><div class="num">{{ $n($r['due']) }}</div></td>
+            <td style="width:26mm; padding:2mm 1mm; text-align:center;"><div style="font-size:7.5pt; color:#5A7275;">المدفوع</div><div class="num">{{ $n($r['paid']) }}</div></td>
+            <td colspan="2" style="padding:2mm 1mm; text-align:center; background:{{ $r['balance'] > 0 ? '#FFF6D6' : '#E6F6EC' }};"><div style="font-size:7.5pt; color:#5A7275;">الباقي</div><div class="num {{ $r['balance'] > 0 ? 'bal' : 'zero' }}" style="font-size:11pt;">{{ $r['balance'] > 0 ? $n($r['balance']) : 'مدفوع' }}</div></td>
         </tr>
         @if ($r['images'])
         <tr><td colspan="6" style="padding:2.5mm 1.5mm 1mm;">
