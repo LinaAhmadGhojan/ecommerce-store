@@ -45,39 +45,34 @@
     <td class="hi"><div class="k">الباقي (ل.س)</div><div class="v" style="font-family:cairoblack;font-size:13pt;color:#013E45;">{{ $n($summary['balance_syp']) }}</div></td>
 </tr></table>
 
-<table class="list">
-    <thead><tr>
-        <th style="width:8mm">#</th>
-        <th style="width:42mm">الزبونة</th>
-        <th>الصور</th>
-        <th style="width:22mm">المطلوب</th>
-        <th style="width:22mm">المدفوع</th>
-        <th style="width:22mm">الباقي</th>
-        <th style="width:10mm">فُرز</th>
-    </tr></thead>
-    <tbody>
-    @foreach ($rows as $r)
-        <tr>
-            <td class="no">{{ $r['seq'] }}</td>
-            <td>
-                <div class="name">{{ $r['name'] }}</div>
-                @if ($r['phone'])<div class="ph"><bdo dir="ltr">{{ $r['phone'] }}</bdo></div>@endif
-                @if ($r['pickup'])<div class="pin">الاستلام: {{ $r['pickup'] }}</div>@endif
-                <div>{{ $r['pieces'] }} قطعة</div>
-                @if ($r['paid'] <= 0 && $r['due'] > 0)<span class="tag red">بلا عربون</span>@elseif ($r['paid'] < $r['deposit_required'])<span class="tag">العربون ناقص</span>@endif
-                @if ($r['unpriced'] > 0)<br><span class="tag">{{ $r['unpriced'] }} بلا سعر</span>@endif
-                @if ($r['note'])<div class="note">{{ $r['note'] }}</div>@endif
+@foreach ($rows as $r)
+    <table style="width:100%; border-collapse:collapse; margin-top:3mm; border:0.3mm solid #D7E6E7; page-break-inside:avoid;">
+        <tr style="background:#E3F4F5;">
+            <td style="width:9mm; padding:2mm; font-family:mont; font-size:13pt; color:#016D77; text-align:center;">{{ $r['seq'] }}</td>
+            <td style="padding:2mm 1mm;">
+                <span style="font-weight:bold; font-size:12pt;">{{ $r['name'] }}</span>
+                @if ($r['phone'])&nbsp; <span class="ph"><bdo dir="ltr">{{ $r['phone'] }}</bdo></span>@endif
+                <br><span style="font-size:9pt;">{{ $r['pieces'] }} قطعة</span>
+                @if ($r['pickup']) · <span class="pin">الاستلام: {{ $r['pickup'] }}</span>@endif
+                @if ($r['paid'] <= 0 && $r['due'] > 0) &nbsp;<span class="tag red">بلا عربون</span>@elseif ($r['paid'] < $r['deposit_required']) &nbsp;<span class="tag">العربون ناقص</span>@endif
+                @if ($r['unpriced'] > 0) <span class="tag">{{ $r['unpriced'] }} بلا سعر</span>@endif
+                @if ($r['note'])<br><span class="note">{{ $r['note'] }}</span>@endif
             </td>
-            <td class="imgs">
-                @foreach ($r['images'] as $img)<img src="{{ $img }}" width="70" height="70" style="width:19mm;height:19mm;border-radius:1.5mm;margin:0 0 1mm 1mm;">@endforeach
-            </td>
-            <td class="num">{{ $n($r['due']) }}</td>
-            <td class="num">{{ $n($r['paid']) }}</td>
-            <td class="num {{ $r['balance'] > 0 ? 'bal' : 'zero' }}">{{ $r['balance'] > 0 ? $n($r['balance']) : 'مدفوع' }}</td>
-            <td><table style="border-collapse:collapse"><tr><td style="width:6mm;height:6mm;border:0.5mm solid #016D77;padding:0">&nbsp;</td></tr></table></td>
+            <td style="width:24mm; padding:2mm 1mm; text-align:center;"><div style="font-size:7.5pt; color:#5A7275;">المطلوب</div><div class="num">{{ $n($r['due']) }}</div></td>
+            <td style="width:24mm; padding:2mm 1mm; text-align:center;"><div style="font-size:7.5pt; color:#5A7275;">المدفوع</div><div class="num">{{ $n($r['paid']) }}</div></td>
+            <td style="width:26mm; padding:2mm 1mm; text-align:center; background:{{ $r['balance'] > 0 ? '#FFF6D6' : '#E6F6EC' }};"><div style="font-size:7.5pt; color:#5A7275;">الباقي</div><div class="num {{ $r['balance'] > 0 ? 'bal' : 'zero' }}">{{ $r['balance'] > 0 ? $n($r['balance']) : 'مدفوع' }}</div></td>
+            <td style="width:13mm; padding:2mm; text-align:center;"><div style="font-size:7.5pt; color:#5A7275;">فُرز</div><table style="border-collapse:collapse; margin:0 auto;"><tr><td style="width:6mm; height:6mm; border:0.5mm solid #016D77; padding:0;">&nbsp;</td></tr></table></td>
         </tr>
-    @endforeach
-    </tbody>
-</table>
+        @if ($r['images'])
+        <tr><td colspan="6" style="padding:2mm;">
+            <table style="border-collapse:collapse;">
+            @foreach (array_chunk($r['images'], 7) as $line)
+                <tr>@foreach ($line as $img)<td style="padding:0 0 1.5mm 1.5mm;"><img src="{{ $img }}" style="width:25mm; height:25mm; border:0.3mm solid #D7E6E7;"></td>@endforeach</tr>
+            @endforeach
+            </table>
+        </td></tr>
+        @endif
+    </table>
+@endforeach
 
 </body></html>

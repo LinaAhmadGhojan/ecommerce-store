@@ -100,7 +100,7 @@ class BasketExport
                     'name' => (string) ($pr->customer?->name ?? 'بدون اسم'),
                     'phone' => $pr->customer?->phone,
                     'pickup' => $pr->pickup_location,
-                    'note' => $pr->admin_notes,
+                    'note' => $this->cleanNote($pr->admin_notes),
                     'pieces' => $c['pieces'],
                     'due' => $c['due_syp'],
                     'paid' => $c['paid_syp'],
@@ -123,7 +123,7 @@ class BasketExport
             return null;
         }
         $src = $disk->path($path);
-        $out = storage_path('app/exports/thumbs/'.md5($path.filemtime($src)).'.jpg');
+        $out = storage_path('app/exports/thumbs/'.md5($path.filemtime($src)).'-sq.jpg');
         if (is_file($out)) {
             return $out;
         }
@@ -135,15 +135,31 @@ class BasketExport
         }
         $w = imagesx($img);
         $h = imagesy($img);
-        $scale = min(1, 360 / max($w, $h));
-        $t = imagecreatetruecolor(max(1, (int) ($w * $scale)), max(1, (int) ($h * $scale)));
+        // مربّع أبيض 400×400 والصورة جوّاته بنسبتها (سكرين شوت طويل ما بينعصر)
+        $size = 400;
+        $scale = min($size / $w, $size / $h);
+        $nw = max(1, (int) round($w * $scale));
+        $nh = max(1, (int) round($h * $scale));
+        $t = imagecreatetruecolor($size, $size);
         imagefill($t, 0, 0, imagecolorallocate($t, 255, 255, 255));
-        imagecopyresampled($t, $img, 0, 0, 0, 0, imagesx($t), imagesy($t), $w, $h);
+        imagecopyresampled($t, $img, (int) (($size - $nw) / 2), (int) (($size - $nh) / 2), 0, 0, $nw, $nh, $w, $h);
         imagejpeg($t, $out, 78);
         imagedestroy($img);
         imagedestroy($t);
 
         return $out;
+    }
+
+    /** البوت بيكتب «من تلغرام · اسم الموظفة · ملاحظة» — منخلّي الملاحظة بس */
+    private function cleanNote(?string $note): ?string
+    {
+        $parts = array_map('trim', explode('·', (string) $note));
+        if (($parts[0] ?? '') === 'من تلغرام') {
+            $parts = array_slice($parts, 2);
+        }
+        $parts = array_filter($parts, fn ($p) => $p !== '');
+
+        return $parts ? implode(' · ', $parts) : null;
     }
 
     private function mpdf(array $opts): Mpdf
