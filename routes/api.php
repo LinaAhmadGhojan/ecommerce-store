@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\VendorController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\V1\Admin\AuthController as V1AdminAuthController;
 use App\Http\Controllers\Api\V1\Admin\BasketController as V1AdminBasketController;
+use App\Http\Controllers\Api\V1\Admin\MarketerController as V1AdminMarketerController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as V1AdminSettingsController;
 use App\Http\Controllers\Api\V1\Admin\CustomerPaymentController as V1AdminCustomerPaymentController;
 use App\Http\Controllers\Api\V1\Admin\DeliveryBoardController as V1AdminDeliveryBoardController;
@@ -226,6 +227,20 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/logout', [V1AdminAuthController::class, 'logout'])->name('logout');
             Route::get('/overview', V1AdminOverviewController::class)
                 ->middleware('can:dashboard.view')->name('overview');
+
+            // المسوّقات والعمولات
+            Route::middleware('can:marketers.manage')->prefix('marketers')->name('marketers.')->group(function () {
+                Route::get('/', [V1AdminMarketerController::class, 'index'])->name('index');
+                Route::post('/', [V1AdminMarketerController::class, 'store'])->name('store');
+                Route::get('/{marketer}', [V1AdminMarketerController::class, 'show'])->whereNumber('marketer')->name('show');
+                Route::patch('/{marketer}', [V1AdminMarketerController::class, 'update'])->whereNumber('marketer')->name('update');
+                Route::post('/{marketer}/payouts', [V1AdminMarketerController::class, 'payout'])->whereNumber('marketer')->name('payout');
+                Route::post('/{marketer}/adjustments', [V1AdminMarketerController::class, 'adjust'])->whereNumber('marketer')->name('adjust');
+            });
+            Route::middleware('can:customers.manage')->group(function () {
+                Route::get('/marketer-options', [V1AdminMarketerController::class, 'options'])->name('marketers.options');
+                Route::put('/customers/{id}/marketer', [V1AdminMarketerController::class, 'linkCustomer'])->whereNumber('id')->name('customers.marketer');
+            });
 
             // الإعدادات والموظفون (D7)
             Route::middleware('can:settings.manage')->prefix('settings')->name('settings.')->group(function () {

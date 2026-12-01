@@ -30,6 +30,7 @@ class User extends Authenticatable
         'phone',
         'password',
         'role_id',
+        'marketer_id',
         'store_credit_syp',
         'is_active',
         'avatar',
@@ -97,6 +98,12 @@ class User extends Authenticatable
     public function hasPanelPermission(string $permission): bool
     {
         return $this->is_active && in_array($permission, $this->panelPermissions(), true);
+    }
+
+    /** المسوّقة التي جلبت هذه الزبونة (إن وُجدت) */
+    public function marketer()
+    {
+        return $this->belongsTo(Marketer::class);
     }
 
     /** طلبات مُسندة لهذا المستخدم كمندوب توصيل */
