@@ -211,7 +211,7 @@ class OrderController extends Controller
                 'destination' => $e->destination_governorate,
                 'delivery_address' => $e->delivery_address,
                 'contact_phone' => $e->contact_phone,
-                'parcel' => trim(($e->parcel_description ?? '').' '.($e->parcel_size ?? '')) ?: null,
+                'parcel' => trim(($e->parcel_description ?? '').' '.(['small' => '· صغير', 'medium' => '· متوسط', 'large' => '· كبير'][$e->parcel_size] ?? ($e->parcel_size ?? ''))) ?: null,
                 'urgency' => $e->urgency ? (ExpressErrandRequest::URGENCY_LABELS[$e->urgency] ?? $e->urgency) : null,
                 'carrier' => $quote['carrier_label'] ?? null,
                 'budget_syp' => $e->budget_syp !== null ? (int) $e->budget_syp : null,

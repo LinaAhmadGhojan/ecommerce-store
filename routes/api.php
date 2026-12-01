@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\VendorController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\V1\Admin\AuthController as V1AdminAuthController;
 use App\Http\Controllers\Api\V1\Admin\BasketController as V1AdminBasketController;
+use App\Http\Controllers\Api\V1\Admin\CustomerPaymentController as V1AdminCustomerPaymentController;
 use App\Http\Controllers\Api\V1\Admin\DeliveryBoardController as V1AdminDeliveryBoardController;
 use App\Http\Controllers\Api\V1\Admin\OrderController as V1AdminOrderController;
 use App\Http\Controllers\Api\V1\Admin\OverviewController as V1AdminOverviewController;
@@ -224,6 +225,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/logout', [V1AdminAuthController::class, 'logout'])->name('logout');
             Route::get('/overview', V1AdminOverviewController::class)
                 ->middleware('can:dashboard.view')->name('overview');
+
+            // الزبائن والمدفوعات (D6)
+            Route::middleware('can:customers.manage')->prefix('customers')->name('customers.')->group(function () {
+                Route::get('/', [V1AdminCustomerPaymentController::class, 'customers'])->name('index');
+                Route::get('/{id}', [V1AdminCustomerPaymentController::class, 'customer'])->whereNumber('id')->name('show');
+                Route::patch('/{id}', [V1AdminCustomerPaymentController::class, 'updateCustomer'])->whereNumber('id')->name('update');
+            });
+            Route::middleware('can:payments.manage')->prefix('payments')->name('payments.')->group(function () {
+                Route::get('/', [V1AdminCustomerPaymentController::class, 'payments'])->name('index');
+                Route::get('/daily', [V1AdminCustomerPaymentController::class, 'daily'])->name('daily');
+                Route::post('/{kind}/{id}/confirm', [V1AdminCustomerPaymentController::class, 'confirm'])->whereIn('kind', ['link', 'store'])->whereNumber('id')->name('confirm');
+                Route::post('/{kind}/{id}/reject', [V1AdminCustomerPaymentController::class, 'reject'])->whereIn('kind', ['link', 'store'])->whereNumber('id')->name('reject');
+            });
 
             // لوحة التوصيل (D5)
             Route::get('/delivery', V1AdminDeliveryBoardController::class)->middleware('can:delivery.manage')->name('delivery');
