@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\VendorController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\V1\Admin\AuthController as V1AdminAuthController;
 use App\Http\Controllers\Api\V1\Admin\BasketController as V1AdminBasketController;
+use App\Http\Controllers\Api\V1\Admin\SettingsController as V1AdminSettingsController;
 use App\Http\Controllers\Api\V1\Admin\CustomerPaymentController as V1AdminCustomerPaymentController;
 use App\Http\Controllers\Api\V1\Admin\DeliveryBoardController as V1AdminDeliveryBoardController;
 use App\Http\Controllers\Api\V1\Admin\OrderController as V1AdminOrderController;
@@ -225,6 +226,20 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/logout', [V1AdminAuthController::class, 'logout'])->name('logout');
             Route::get('/overview', V1AdminOverviewController::class)
                 ->middleware('can:dashboard.view')->name('overview');
+
+            // الإعدادات والموظفون (D7)
+            Route::middleware('can:settings.manage')->prefix('settings')->name('settings.')->group(function () {
+                Route::get('/', [V1AdminSettingsController::class, 'show'])->name('show');
+                Route::put('/rate', [V1AdminSettingsController::class, 'updateRate'])->name('rate');
+                Route::put('/general', [V1AdminSettingsController::class, 'updateGeneral'])->name('general');
+                Route::put('/stages/{stage}', [V1AdminSettingsController::class, 'updateStage'])->name('stages');
+            });
+            Route::middleware('can:staff.manage')->prefix('staff')->name('staff.')->group(function () {
+                Route::get('/', [V1AdminSettingsController::class, 'staff'])->name('index');
+                Route::post('/', [V1AdminSettingsController::class, 'createStaff'])->name('store');
+                Route::patch('/{id}', [V1AdminSettingsController::class, 'updateStaff'])->whereNumber('id')->name('update');
+                Route::post('/{id}/password', [V1AdminSettingsController::class, 'resetStaffPassword'])->whereNumber('id')->name('password');
+            });
 
             // الزبائن والمدفوعات (D6)
             Route::middleware('can:customers.manage')->prefix('customers')->name('customers.')->group(function () {

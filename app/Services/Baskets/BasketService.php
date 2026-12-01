@@ -47,7 +47,7 @@ class BasketService
             'starts_at' => $starts,
             'ends_at' => $ends,
             'exchange_rate' => $this->currency->currentAedToSypRate(),
-            'carton_fee_aed' => config('panel.baskets.carton_fee_aed', 165),
+            'carton_fee_aed' => app(\App\Services\Admin\PanelSettings::class)->cartonFeeAed(),
             'product_fee_syp' => $this->currency->productFeeAed(),
             'accessory_fee_syp' => $this->currency->accessoryFeeAed(),
             'created_by' => $by?->id,
