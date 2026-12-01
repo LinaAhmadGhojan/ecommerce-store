@@ -46,6 +46,7 @@ class CustomerPaymentController extends Controller
                 'is_guest' => str_ends_with((string) $user->email, '.invalid'),
                 'is_active' => (bool) $user->is_active,
                 'joined_at' => $user->created_at?->toIso8601String(),
+                'marketer' => $user->marketer ? ['id' => $user->marketer->id, 'name' => $user->marketer->name, 'code' => $user->marketer->code] : null,
             ],
         ] + $this->customers->statement($user));
     }

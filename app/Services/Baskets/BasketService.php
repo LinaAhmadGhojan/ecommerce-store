@@ -263,6 +263,7 @@ class BasketService
                 ->update(['status' => PurchaseRequest::STATUS_PURCHASING]);
 
             $this->advanceStage($basket, 'ordered', $by);
+            app(\App\Services\Marketing\CommissionService::class)->onBasketClosed($basket);
 
             $length = $basket->starts_at && $basket->ends_at
                 ? max(1, $basket->starts_at->diffInDays($basket->ends_at))
@@ -310,6 +311,10 @@ class BasketService
             $basket->purchaseRequests()
                 ->whereNotIn('status', [PurchaseRequest::STATUS_CANCELLED, PurchaseRequest::STATUS_REJECTED])
                 ->update(['status' => $statusByStage[$stage->key]]);
+        }
+
+        if ($stage->key === 'ready') {
+            app(\App\Services\Marketing\CommissionService::class)->onBasketReady($basket);
         }
 
         $event->update(['notified_count' => $this->notifyCustomers($basket, $stage->key, $stage->name, $stage->message_template)]);

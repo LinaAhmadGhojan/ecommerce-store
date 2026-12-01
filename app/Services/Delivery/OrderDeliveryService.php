@@ -515,6 +515,9 @@ class OrderDeliveryService
                 app(\App\Services\Orders\OrderAlertService::class)->alertAdminsStatus($fresh, $to);
             }
 
+            // عمولة المسوّقة: تُستحق عند التسليم وتُلغى مع الإلغاء/الإرجاع (مكان واحد لكل مسارات التحويل)
+            app(\App\Services\Marketing\CommissionService::class)->onStoreOrderStatus($fresh, $to);
+
             return $fresh;
         });
     }
