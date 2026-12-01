@@ -182,6 +182,15 @@ class ExpressErrandController extends Controller
             'status' => ExpressErrandRequest::STATUS_PENDING,
         ]);
 
+        app(\App\Services\Orders\OrderAlertService::class)->pushAdmin(
+            'express_new',
+            'إكسبرس جديد '.$errand->reference,
+            ($user?->name ?: 'زبونة').' · '.(ExpressErrandRequest::SERVICE_LABELS[$serviceType] ?? $serviceType),
+            'وصل طلب إكسبرس جديد',
+            null,
+            ['express_id' => $errand->id],
+        );
+
         return response()->json([
             'id' => $errand->id,
             'reference' => $errand->reference,
