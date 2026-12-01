@@ -487,17 +487,18 @@ class TelegramBasketBotTest extends TestCase
         return array_values(array_filter($this->sent, fn ($r) => str_ends_with($r['url'], '/sendDocument')));
     }
 
-    public function test_files_button_sends_sheet_and_labels(): void
+    public function test_sheet_and_labels_buttons_send_one_file_each(): void
     {
         $this->staff();
         $this->photo("الاسم وعد المطلق\nالسعر ١٢٢ الف\nمكان الاستلام انخل");
         $this->photo("الاسم سارة\nالسعر 90 الف");
 
         $before = glob(storage_path('app/exports/*.pdf'));
-        $this->say('📄 ملفات السلة');
+        $this->say(BasketBot::BTN_SHEET);
+        $this->assertCount(1, $this->documentsSent());
 
+        $this->say("\u{1F3F7} الليبلات");   // إيموجي بترميز مختلف
         $this->assertCount(2, $this->documentsSent());
-        $this->assertStringContainsString('ليبل الاسم', $this->lastText());
         $this->assertSame($before, glob(storage_path('app/exports/*.pdf')));   // الملفات المؤقتة انمسحت
     }
 
@@ -507,16 +508,38 @@ class TelegramBasketBotTest extends TestCase
         $this->photo("الاسم هبة\nالسعر 50 الف");
         $old = ProcurementBatch::first();
         $old->update(['status' => ProcurementBatch::STATUS_CLOSED]);
-        app(\App\Services\Baskets\BasketService::class)->addCustomer(
-            app(\App\Services\Baskets\BasketService::class)->create([], null),
-            $this->customer('ريم'), [['price_syp' => 10000]]);
+        $svc = app(\App\Services\Baskets\BasketService::class);
+        $svc->addCustomer($svc->create([], null), $this->customer('ريم'), [['price_syp' => 10000]]);
 
-        $this->say('📄 ملفات السلة');
+        $this->say(BasketBot::BTN_LABELS);
         $this->assertStringContainsString('أي سلة', $this->lastText());
         $this->assertCount(0, $this->documentsSent());
 
-        $this->say('📄 سلة #'.$old->id.' — x');
-        $this->assertCount(2, $this->documentsSent());
+        $this->say('🏷️ ليبلات سلة #'.$old->id.' — x');
+        $this->assertCount(1, $this->documentsSent());
+    }
+
+    // ── ألبوم: التأكيد بعد ما توصل كل الصور ─────────────
+
+    public function test_album_confirmation_waits_for_all_photos(): void
+    {
+        $this->staff();
+        $this->photo("الاسم اسراء هلال\nالسعر ٥٠٠ الف\nالرعبون ١٠٠\nالباقي ٤٠٠", 'alb-1');
+        $this->photo('', 'alb-1');
+        $this->photo('', 'alb-1');
+
+        $confirms = fn () => count(array_filter($this->sent, fn ($r) => str_contains(json_encode($r['data'], JSON_UNESCAPED_UNICODE), 'انضافت')));
+        $this->assertSame(0, $confirms());          // لسا عم توصل صور
+
+        app(BasketBot::class)->flushAlbums(0);
+        $this->assertSame(1, $confirms());
+        $this->assertSame(3, PurchaseRequestItem::count());
+        $all = json_encode($this->sent, JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('الصور: 3', $all);
+        $this->assertStringContainsString('المدفوع: 100,000', $all);   // «الرعبون ١٠٠» = 100 ألف
+
+        app(BasketBot::class)->flushAlbums(0);
+        $this->assertSame(1, $confirms());          // ما بيتكرر
     }
 
     public function test_label_command_sends_one_label(): void
