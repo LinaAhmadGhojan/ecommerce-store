@@ -1,0 +1,225 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AuditLog;
+use App\Models\ExchangeRate;
+use App\Models\ProcurementBatch;
+use App\Models\PurchaseRequestItem;
+use App\Models\Role;
+use App\Models\User;
+use App\Services\Telegram\BasketBot;
+use App\Services\Telegram\ItemCaption;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/** بوت السلال: الربط، المحادثة، الصور والأسعار بالليرة، الحفظ في السلة، النشر في قناة الفريق. */
+class TelegramBasketBotTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const STAFF_TG = 5550001;
+
+    private array $sent = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(RoleSeeder::class);
+        Storage::fake('public');
+        ExchangeRate::create(['from_currency' => 'AED', 'to_currency' => 'SYP', 'rate' => 38, 'product_fee_aed' => 75, 'accessory_fee_aed' => 50, 'is_current' => true]);
+        config(['telegram.bot_token' => 'TEST-TOKEN', 'telegram.team_chat_id' => '-1001']);
+
+        Http::fake([
+            'api.telegram.org/botTEST-TOKEN/getFile*' => Http::response(['ok' => true, 'result' => ['file_path' => 'photos/p1.jpg']]),
+            'api.telegram.org/file/botTEST-TOKEN/*' => Http::response('JPEGBYTES'),
+            'api.telegram.org/*' => function (Request $r) {
+                $this->sent[] = ['url' => $r->url(), 'data' => $r->data()];
+
+                return Http::response(['ok' => true, 'result' => []]);
+            },
+        ]);
+    }
+
+    private function staff(string $role = 'staff'): User
+    {
+        return User::create([
+            'name' => 'موظفة السلال', 'email' => uniqid().'@wasla.test', 'password' => Hash::make('x'),
+            'role_id' => Role::where('name', $role)->value('id'), 'is_active' => true, 'telegram_user_id' => self::STAFF_TG,
+        ]);
+    }
+
+    private function say(string $text, int $from = self::STAFF_TG): void
+    {
+        app(BasketBot::class)->handle(['update_id' => 1, 'message' => ['chat' => ['id' => $from, 'type' => 'private'], 'from' => ['id' => $from], 'text' => $text]]);
+    }
+
+    private function photo(string $caption): void
+    {
+        app(BasketBot::class)->handle(['update_id' => 2, 'message' => [
+            'chat' => ['id' => self::STAFF_TG, 'type' => 'private'], 'from' => ['id' => self::STAFF_TG],
+            'photo' => [['file_id' => 'small', 'width' => 90, 'height' => 90], ['file_id' => 'big', 'width' => 1280, 'height' => 960]],
+            'caption' => $caption,
+        ]]);
+    }
+
+    private function lastText(): string
+    {
+        $msgs = array_values(array_filter($this->sent, fn ($s) => str_contains($s['url'], 'sendMessage')));
+
+        return end($msgs)['data']['text'] ?? '';
+    }
+
+    // ── التعليق ───────────────────────────────────────
+
+    public function test_caption_parser_understands_syp_size_qty_and_cost(): void
+    {
+        $this->assertSame(8000, ItemCaption::parse('8000')['price_syp']);
+        $this->assertSame(8000, ItemCaption::parse('8,000 M')['price_syp']);
+        $this->assertSame('M', ItemCaption::parse('8,000 M')['size']);
+        $p = ItemCaption::parse('١٢٠٠٠ 38 ×2 فستان أسود د50');
+        $this->assertSame(12000, $p['price_syp']);
+        $this->assertSame('38', $p['size']);
+        $this->assertSame(2, $p['quantity']);
+        $this->assertSame(50.0, $p['price_aed']);
+        $this->assertSame('فستان أسود', $p['product_name']);
+        $this->assertNull(ItemCaption::parse('فستان حلو'));
+    }
+
+    // ── الربط والصلاحية ──────────────────────────────
+
+    public function test_unknown_user_gets_their_id_and_nothing_else(): void
+    {
+        $this->say('مرحبا', 999);
+
+        $this->assertStringContainsString('999', $this->lastText());
+        $this->assertSame(0, ProcurementBatch::count());
+    }
+
+    public function test_accountant_without_basket_permission_is_refused(): void
+    {
+        $this->staff('accountant');
+        $this->say(BasketBot::BTN_NEW);
+
+        $this->assertStringContainsString('صلاحية السلال', $this->lastText());
+    }
+
+    public function test_group_messages_are_ignored(): void
+    {
+        $this->staff();
+        app(BasketBot::class)->handle(['message' => ['chat' => ['id' => -100, 'type' => 'supergroup'], 'from' => ['id' => self::STAFF_TG], 'text' => BasketBot::BTN_NEW]]);
+
+        $this->assertSame([], $this->sent);
+    }
+
+    // ── المحادثة الكاملة ─────────────────────────────
+
+    public function test_full_flow_adds_new_customer_with_photos_to_open_basket_and_posts_to_team(): void
+    {
+        $this->staff();
+
+        $this->say(BasketBot::BTN_NEW);
+        $this->say('لمى');
+        $this->say('0944-111-222');
+        $this->photo('8000 M');
+        $this->say('5,000 ×2 حلق');
+        $this->say(BasketBot::BTN_DONE);
+
+        $this->assertStringContainsString('لمى', $this->lastText());
+        $this->assertStringContainsString('18,000', $this->lastText()); // 8,000 + 5,000×2
+
+        $basket = ProcurementBatch::firstOrFail();                       // فُتحت سلة لأنه لا يوجد سلة مفتوحة
+        $this->assertTrue($basket->isOpen());
+        $customer = User::where('phone', '0944111222')->firstOrFail();
+        $this->assertSame('لمى', $customer->name);
+
+        $items = PurchaseRequestItem::orderBy('id')->get();
+        $this->assertCount(2, $items);
+        $this->assertEquals(8000, $items[0]->price_syp);
+        Storage::disk('public')->assertExists($items[0]->image_path);
+        $this->assertSame(2, $items[1]->quantity);
+
+        // نُشرت في قناة الفريق (ألبوم بالصورة)، وسُجّلت في سجل النشاط
+        $this->assertNotEmpty(array_filter($this->sent, fn ($s) => str_contains($s['url'], 'sendMediaGroup')));
+        $this->assertSame(1, AuditLog::where('action', 'telegram.baskets.customers.add')->count());
+    }
+
+    public function test_existing_customer_by_phone_and_existing_open_basket(): void
+    {
+        $staff = $this->staff();
+        $open = app(\App\Services\Baskets\BasketService::class)->create(['title' => 'سلة كانون'], $staff);
+        User::create(['name' => 'سارة', 'email' => 's@x.test', 'phone' => '0933000111', 'password' => Hash::make('x'), 'role_id' => Role::where('name', 'customer')->value('id'), 'is_active' => true]);
+
+        $this->say(BasketBot::BTN_NEW);
+        $this->say('0933000111');                // رقم موجود ← الزبونة نفسها مباشرة
+        $this->assertStringContainsString('سارة', $this->lastText());
+        $this->say('9000');
+        $this->say(BasketBot::BTN_DONE);
+
+        $this->assertSame(1, ProcurementBatch::count());
+        $this->assertSame($open->id, PurchaseRequestItem::first()->purchaseRequest->procurement_batch_id);
+        $this->assertSame(1, User::where('phone', '0933000111')->count());
+    }
+
+    public function test_photo_without_price_asks_again_and_saves_nothing(): void
+    {
+        $this->staff();
+        $this->say(BasketBot::BTN_NEW);
+        $this->say('هبة');
+        $this->say('0944555666');
+        $this->photo('');
+
+        $this->assertStringContainsString('بلا سعر', $this->lastText());
+        $this->say(BasketBot::BTN_DONE);
+        $this->assertStringContainsString('ما في قطع', $this->lastText());
+        $this->assertSame(0, PurchaseRequestItem::count());
+    }
+
+    public function test_cancel_discards_downloaded_photos(): void
+    {
+        $this->staff();
+        $this->say(BasketBot::BTN_NEW);
+        $this->say('رنا');
+        $this->say('0944000999');
+        $this->photo('7000');
+        $this->assertNotEmpty(Storage::disk('public')->allFiles('baskets/telegram'));
+
+        $this->say(BasketBot::BTN_CANCEL);
+
+        $this->assertSame([], Storage::disk('public')->allFiles('baskets/telegram'));
+        $this->assertSame(0, PurchaseRequestItem::count());
+    }
+
+    public function test_basket_summary_button(): void
+    {
+        $this->staff();
+        $this->say(BasketBot::BTN_BASKET);
+        $this->assertStringContainsString('ما في سلة مفتوحة', $this->lastText());
+    }
+
+    // ── webhook ───────────────────────────────────────
+
+    public function test_webhook_requires_the_secret_header(): void
+    {
+        config(['telegram.webhook_secret' => 'long-random-secret']);
+
+        $this->postJson('/api/telegram/webhook', ['message' => []])->assertStatus(403);
+        $this->postJson('/api/telegram/webhook', ['message' => []], ['X-Telegram-Bot-Api-Secret-Token' => 'wrong'])->assertStatus(403);
+        $this->postJson('/api/telegram/webhook', ['update_id' => 1], ['X-Telegram-Bot-Api-Secret-Token' => 'long-random-secret'])->assertOk();
+    }
+
+    public function test_link_telegram_id_from_staff_screen(): void
+    {
+        $admin = User::create(['name' => 'المديرة', 'email' => 'a@x.test', 'password' => Hash::make('x'), 'role_id' => Role::where('name', 'admin')->value('id'), 'is_active' => true]);
+        $staff = User::create(['name' => 'ريم', 'email' => 'r@x.test', 'password' => Hash::make('x'), 'role_id' => Role::where('name', 'staff')->value('id'), 'is_active' => true]);
+        $token = $admin->createToken(config('panel.token_name'), [config('panel.token_ability')], now()->addHour())->plainTextToken;
+
+        $this->withToken($token)->patchJson("/api/v1/admin/staff/{$staff->id}", ['telegram_user_id' => 123456789])->assertOk()
+            ->assertJsonPath('user.telegram_user_id', 123456789);
+    }
+}

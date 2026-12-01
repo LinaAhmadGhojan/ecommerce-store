@@ -122,6 +122,9 @@ Route::middleware(['auth:sanctum', 'panel', 'can:customers.manage'])->group(func
 |
 */
 
+// بوت تلغرام على السيرفر (الترويسة السرية تُفحص في المتحكم)
+Route::post('/telegram/webhook', \App\Http\Controllers\TelegramWebhookController::class)->middleware('throttle:120,1')->name('telegram.webhook');
+
 Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::get('/home', V1HomeController::class);
     Route::get('/catalog', [V1CatalogController::class, 'index']);

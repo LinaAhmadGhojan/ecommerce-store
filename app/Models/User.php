@@ -31,6 +31,7 @@ class User extends Authenticatable
         'password',
         'role_id',
         'marketer_id',
+        'telegram_user_id',
         'store_credit_syp',
         'is_active',
         'avatar',

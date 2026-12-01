@@ -129,7 +129,8 @@ class BasketController extends Controller
             $items[] = $item + ['image' => $request->file("items.$i.image")];
         }
 
-        $this->baskets->addCustomer($basket, $customer, $items, $data['note'] ?? null);
+        $pr = $this->baskets->addCustomer($basket, $customer, $items, $data['note'] ?? null);
+        app(\App\Services\Telegram\TeamChannel::class)->customerAdded($basket, $pr, $request->user());
 
         return response()->json($this->detail($basket), 201);
     }

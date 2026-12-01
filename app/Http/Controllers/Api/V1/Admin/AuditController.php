@@ -41,6 +41,7 @@ class AuditController extends Controller
         'api.v1.admin.staff.store' => 'إضافة حساب موظف',
         'api.v1.admin.staff.update' => 'تعديل حساب موظف (دور/إيقاف)',
         'api.v1.admin.staff.password' => 'تغيير كلمة مرور موظف',
+        'telegram.baskets.customers.add' => 'إضافة زبونة لسلة (من بوت تلغرام)',
     ];
 
     /** رابط العنصر داخل اللوحة */

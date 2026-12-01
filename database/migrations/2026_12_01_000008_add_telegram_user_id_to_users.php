@@ -1,0 +1,24 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/** ربط حساب الموظفة بتلغرام — البوت لا يخدم إلا الحسابات المربوطة. */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('users', function (Blueprint $table) {
+            $table->unsignedBigInteger('telegram_user_id')->nullable()->unique()->after('phone');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('users', function (Blueprint $table) {
+            $table->dropUnique(['telegram_user_id']);
+            $table->dropColumn('telegram_user_id');
+        });
+    }
+};
