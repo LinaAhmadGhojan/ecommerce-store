@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Bell, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
+import { AlertBell } from "./AlertBell";
 import { Sidebar, type ShellUser } from "./Sidebar";
 
 /** هيكل اللوحة: قائمة جانبية ثابتة على الكمبيوتر، ومنسدلة على الموبايل. */
@@ -38,12 +39,7 @@ export function Shell({ user, children }: { user: ShellUser; children: React.Rea
             أهلاً، <span className="font-bold text-foreground">{user.name}</span>
           </p>
           <div className="flex-1" />
-          <button
-            className="relative inline-flex h-11 w-11 items-center justify-center rounded-xl text-brand-600 hover:bg-brand-100"
-            aria-label="الإشعارات"
-          >
-            <Bell className="h-5 w-5" />
-          </button>
+          <AlertBell />
         </header>
 
         <main className="flex-1 px-4 py-6 lg:px-8">{children}</main>
