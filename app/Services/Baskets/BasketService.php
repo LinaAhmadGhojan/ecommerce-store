@@ -196,6 +196,24 @@ class BasketService
             throw ValidationException::withMessages(['amount_syp' => 'المبلغ يجب أن يكون أكبر من صفر.']);
         }
 
+        // حماية من التسجيل المكرر (ضغطتان على الزر): نفس المبلغ لنفس الزبونة خلال دقيقتين
+        $duplicate = $pr->payments()
+            ->where('amount_syp', $amountSyp)
+            ->where('status', PurchaseRequestPayment::STATUS_CONFIRMED)
+            ->where('created_at', '>=', now()->subMinutes(2))
+            ->exists();
+        if ($duplicate) {
+            throw ValidationException::withMessages(['amount_syp' => 'سُجّلت دفعة بنفس المبلغ لهذه الزبونة قبل لحظات — تأكدي أنها ليست مكررة.']);
+        }
+
+        // لا دفعة أكبر من الباقي عليها
+        $c = $this->calculator->calculate($basket)['customers'][$pr->id] ?? null;
+        if ($c !== null && $amountSyp > $c['balance_syp']) {
+            throw ValidationException::withMessages(['amount_syp' => $c['balance_syp'] > 0
+                ? 'المبلغ أكبر من الباقي عليها ('.number_format($c['balance_syp']).' ل.س).'
+                : 'هذه الزبونة مسدّدة بالكامل — لا باقٍ عليها.']);
+        }
+
         $payment = $pr->payments()->create([
             'amount_syp' => $amountSyp,
             'method' => $method,

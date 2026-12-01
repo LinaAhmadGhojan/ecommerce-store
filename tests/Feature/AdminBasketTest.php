@@ -247,17 +247,41 @@ class AdminBasketTest extends TestCase
 
     // ── الدفعات ──────────────────────────────────────
 
-    public function test_payments_reduce_balance_and_never_go_negative(): void
+    public function test_payments_reduce_balance(): void
     {
         [$id, $sara, $reem] = $this->exampleBasket();
         $saraPr = PurchaseRequest::where('customer_id', $sara->id)->firstOrFail();
         $reemPr = PurchaseRequest::where('customer_id', $reem->id)->firstOrFail();
 
         $this->api('POST', "/$id/customers/{$saraPr->id}/payments", ['amount_syp' => 1000, 'method' => 'sham_cash'])->assertCreated();
-        $this->api('POST', "/$id/customers/{$reemPr->id}/payments", ['amount_syp' => 9000, 'method' => 'cash'])->assertCreated()
-            ->assertJsonPath('summary.paid_syp', 10000)
-            ->assertJsonPath('summary.balance_syp', 2100)   // سارة 3,100−1,000، وريم دفعت زيادة ← 0
+        $this->api('POST', "/$id/customers/{$reemPr->id}/payments", ['amount_syp' => 2000, 'method' => 'cash'])->assertCreated()
+            ->assertJsonPath('summary.paid_syp', 3000)
+            ->assertJsonPath('summary.balance_syp', 2100)   // سارة 3,100−1,000، وريم سدّدت ← 0
             ->assertJsonPath('summary.customers_without_deposit', 0);
+    }
+
+    public function test_double_tap_does_not_record_the_same_payment_twice(): void
+    {
+        [$id, $sara] = $this->exampleBasket();
+        $pr = PurchaseRequest::where('customer_id', $sara->id)->firstOrFail();
+
+        $this->api('POST', "/$id/customers/{$pr->id}/payments", ['amount_syp' => 1000, 'method' => 'sham_cash'])->assertCreated();
+        $this->api('POST', "/$id/customers/{$pr->id}/payments", ['amount_syp' => 1000, 'method' => 'sham_cash'])
+            ->assertStatus(422)->assertJsonValidationErrors('amount_syp');
+
+        $this->assertSame(1, $pr->payments()->count());
+    }
+
+    public function test_payment_cannot_exceed_balance(): void
+    {
+        [$id, $sara] = $this->exampleBasket();
+        $pr = PurchaseRequest::where('customer_id', $sara->id)->firstOrFail();
+
+        $this->api('POST', "/$id/customers/{$pr->id}/payments", ['amount_syp' => 3101, 'method' => 'cash'])
+            ->assertStatus(422)->assertJsonPath('errors.amount_syp.0', fn ($m) => str_contains($m, '3,100'));
+        $this->api('POST', "/$id/customers/{$pr->id}/payments", ['amount_syp' => 3100, 'method' => 'cash'])->assertCreated();
+        $this->api('POST', "/$id/customers/{$pr->id}/payments", ['amount_syp' => 50, 'method' => 'cash'])
+            ->assertStatus(422)->assertJsonPath('errors.amount_syp.0', fn ($m) => str_contains($m, 'مسدّدة'));
     }
 
     public function test_payment_method_must_be_cash_or_sham_cash(): void
