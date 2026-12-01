@@ -44,6 +44,7 @@ class AuditController extends Controller
         'api.v1.admin.staff.password' => 'تغيير كلمة مرور موظف',
         'telegram.baskets.customers.add' => 'إضافة زبونة لسلة (من بوت تلغرام)',
         'telegram.baskets.payments.add' => 'تسجيل عربون (من بوت تلغرام)',
+        'telegram.baskets.close' => 'تسكير سلة (من بوت تلغرام)',
     ];
 
     /** رابط العنصر داخل اللوحة */

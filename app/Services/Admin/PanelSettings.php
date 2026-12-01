@@ -26,6 +26,24 @@ class PanelSettings
         return (int) $this->store->get('panel.deposit_percent', 30);
     }
 
+    /** قناة/مجموعة الفرز في تلغرام — تُربط من البوت (أو TELEGRAM_TEAM_CHAT_ID في .env) */
+    public function telegramChannel(): ?array
+    {
+        $saved = $this->store->get('panel.telegram_channel');
+        if (is_array($saved) && ! empty($saved['id'])) {
+            return $saved;
+        }
+
+        return config('telegram.team_chat_id') ? ['id' => config('telegram.team_chat_id'), 'title' => null] : null;
+    }
+
+    public function setTelegramChannel(int|string $id, ?string $title): void
+    {
+        $all = $this->store->all();
+        data_set($all, 'panel.telegram_channel', ['id' => $id, 'title' => $title]);
+        $this->store->put($all);
+    }
+
     public function update(array $values): void
     {
         $all = $this->store->all();

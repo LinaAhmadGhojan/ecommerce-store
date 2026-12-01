@@ -21,7 +21,13 @@ class TeamChannel
 
     public function enabled(): bool
     {
-        return $this->tg->configured() && filled(config('telegram.team_chat_id'));
+        return $this->tg->configured() && $this->chatId() !== null;
+    }
+
+    /** القناة المربوطة من البوت أولاً، ثم .env */
+    public function chatId(): int|string|null
+    {
+        return app(\App\Services\Admin\PanelSettings::class)->telegramChannel()['id'] ?? null;
     }
 
     public function customerAdded(ProcurementBatch $basket, PurchaseRequest $pr, User $by): void
@@ -40,7 +46,7 @@ class TeamChannel
                 ($c && $c['due_syp'] === 0 ? "\n⚠️ بلا سعر بعد" : '').
                 "\nأضافتها: {$by->name}";
 
-            $this->tg->sendAlbum(config('telegram.team_chat_id'), $pr->items->pluck('image_path')->filter()->values()->all(), $caption);
+            $this->tg->sendAlbum($this->chatId(), $pr->items->pluck('image_path')->filter()->values()->all(), $caption);
         } catch (\Throwable $e) {
             Log::warning('telegram.team_post_failed', ['error' => $e->getMessage()]);
         }
@@ -54,7 +60,7 @@ class TeamChannel
 
         try {
             $s = $this->calculator->calculate($basket->fresh())['summary'];
-            $this->tg->send(config('telegram.team_chat_id'),
+            $this->tg->send($this->chatId(),
                 "🔒 تسكّرت <b>{$basket->title}</b>\n".
                 "الزبائن: {$s['customers']} · القطع: {$s['pieces']} · الكراتين: ".($s['cartons_count'] ?? '—')."\n".
                 'طلبية شي إن: '.number_format($s['total_aed'], 2)." د.إ\n".
