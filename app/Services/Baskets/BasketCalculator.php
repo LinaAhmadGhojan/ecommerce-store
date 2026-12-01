@@ -39,6 +39,12 @@ class BasketCalculator
         $pieces = (int) $items->sum('quantity');
         $goodsAed = round((float) $items->sum(fn (PurchaseRequestItem $i) => (float) $i->price_aed * $i->quantity), 2);
         $costComplete = $items->every(fn (PurchaseRequestItem $i) => $i->price_aed !== null);
+        // سعر طلبية شي إن الفعلي (يُدخل عند التسكير) يغلب مجموع تكلفة القطع
+        $sheinTotal = $basket->shein_total_aed !== null ? (float) $basket->shein_total_aed : null;
+        if ($sheinTotal !== null) {
+            $goodsAed = round($sheinTotal, 2);
+            $costComplete = true;
+        }
         $shippingAed = round(((int) $basket->cartons_count) * (float) $basket->carton_fee_aed, 2);
         $sharePerPiece = $pieces > 0 ? $shippingAed / $pieces : 0.0;
 
@@ -116,6 +122,7 @@ class BasketCalculator
                 'customers' => count($customers),
                 'pieces' => $pieces,
                 'goods_aed' => $goodsAed,
+                'shein_total_aed' => $sheinTotal,
                 'cartons_count' => $basket->cartons_count,
                 'carton_fee_aed' => (float) $basket->carton_fee_aed,
                 'suggested_cartons' => $pieces > 0

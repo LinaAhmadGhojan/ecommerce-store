@@ -194,8 +194,11 @@ class BasketBot
         match ($step) {
             'choose' => $this->onChoose($chatId, $user, $state, $text),
             'link_channel' => $this->onLinkChannel($chatId, $msg),
-            'close_cartons' => $this->onCloseCartons($chatId, $text),
-            'close_confirm' => $this->onCloseConfirm($chatId, $user, $text),
+            'close_shein' => $this->onCloseShein($chatId, $state, $text),
+            'close_cartons' => $this->onCloseCartons($chatId, $state, $text),
+            'close_fee' => $this->onCloseFee($chatId, $state, $text),
+            'close_eta' => $this->onCloseEta($chatId, $state, $text),
+            'close_confirm' => $this->onCloseConfirm($chatId, $user, $state, $text),
             'who' => $this->onWho($chatId, $state, $text),
             'name' => $this->onName($chatId, $state, $text),
             'phone' => $this->onPhone($chatId, $state, $text),
@@ -433,6 +436,8 @@ class BasketBot
 
     // ── تسكير السلة ───────────────────────────────────
 
+    // ── تسكير السلة: سعر شي إن ← الكراتين ← سعر الكرتون ← موعد الشحن ← تأكيد ──
+
     private function startClose(int $chatId): void
     {
         $basket = ProcurementBatch::where('status', ProcurementBatch::STATUS_OPEN)->latest('id')->first();
@@ -441,62 +446,183 @@ class BasketBot
 
             return;
         }
-        $s = $this->calculator->calculate($basket)['summary'];
-        if ($s['pieces'] === 0) {
+        if ($this->calculator->calculate($basket)['summary']['pieces'] === 0) {
             $this->tg->send($chatId, 'السلة فاضية — ما في شي ينسكّر.', $this->menu());
 
             return;
         }
 
-        if (! $basket->cartons_count) {
-            $hint = $s['suggested_cartons'] ? " (اقتراح: {$s['suggested_cartons']['min']}–{$s['suggested_cartons']['max']})" : '';
-            $this->save($chatId, ['step' => 'close_cartons', 'items' => [], 'basket' => $basket->id]);
-            $this->tg->send($chatId, "كم <b>كرتون</b> بهالسلة؟{$hint}", $this->cancelOnly());
+        $this->save($chatId, ['step' => 'close_shein', 'items' => [], 'basket' => $basket->id]);
+        $buttons = [];
+        if ($basket->shein_total_aed !== null) {
+            $buttons[] = [['text' => $this->aed($basket->shein_total_aed)]];
+        }
+        $buttons[] = [['text' => self::BTN_SKIP], ['text' => self::BTN_CANCEL]];
+        $this->tg->send($chatId, "🔒 تسكير <b>{$basket->title}</b>\n\n1️⃣ شو <b>سعر طلبية شي إن</b> بالدرهم؟\nمثلاً <code>1250</code> أو <code>1250.50</code>", ['keyboard' => $buttons, 'resize_keyboard' => true]);
+    }
+
+    private function onCloseShein(int $chatId, array $state, string $text): void
+    {
+        $basket = ProcurementBatch::find($state['basket']);
+        if (! $basket || ! $basket->isOpen()) {
+            $this->forget($chatId);
+            $this->tg->send($chatId, 'السلة متسكّرة أصلاً.', $this->menu());
 
             return;
         }
+        if ($text !== self::BTN_SKIP) {
+            $aed = $this->decimal($text);
+            if ($aed === null || $aed > 10_000_000) {
+                $this->tg->send($chatId, 'اكتبي السعر رقماً بالدرهم، مثلاً <code>1250</code> — أو «تخطي».');
 
-        $this->askCloseConfirm($chatId, $basket);
+                return;
+            }
+            $this->baskets->update($basket, ['shein_total_aed' => $aed]);
+        }
+
+        $s = $this->calculator->calculate($basket->fresh())['summary'];
+        $hint = $s['suggested_cartons'] ? "\nاقتراح: {$s['suggested_cartons']['min']}–{$s['suggested_cartons']['max']} لـ {$s['pieces']} قطعة" : '';
+        $buttons = $basket->cartons_count ? [[['text' => (string) $basket->cartons_count]]] : [];
+        $buttons[] = [['text' => self::BTN_CANCEL]];
+        $this->save($chatId, ['step' => 'close_cartons'] + $state);
+        $this->tg->send($chatId, "2️⃣ كم <b>كرتون</b>؟{$hint}", ['keyboard' => $buttons, 'resize_keyboard' => true]);
     }
 
-    private function onCloseCartons(int $chatId, string $text): void
+    private function onCloseCartons(int $chatId, array $state, string $text): void
     {
-        $n = (int) preg_replace('/\D+/', '', strtr($text, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
+        $n = (int) preg_replace('/\D+/', '', OrderPost::digits($text));
         if ($n < 1 || $n > 200) {
             $this->tg->send($chatId, 'اكتبي عدد الكراتين رقماً، مثلاً <code>2</code>.');
 
             return;
         }
-        $basket = ProcurementBatch::where('status', ProcurementBatch::STATUS_OPEN)->latest('id')->firstOrFail();
+        $basket = ProcurementBatch::findOrFail($state['basket']);
         $this->baskets->update($basket, ['cartons_count' => $n]);
-        $this->askCloseConfirm($chatId, $basket->fresh());
+
+        $this->save($chatId, ['step' => 'close_fee'] + $state);
+        $this->tg->send($chatId, "3️⃣ شو <b>سعر الكرتون</b> بالدرهم؟",
+            ['keyboard' => [[['text' => $this->aed($basket->fresh()->carton_fee_aed)]], [['text' => self::BTN_CANCEL]]], 'resize_keyboard' => true]);
     }
 
-    private function askCloseConfirm(int $chatId, ProcurementBatch $basket): void
+    private function onCloseFee(int $chatId, array $state, string $text): void
+    {
+        $fee = $this->decimal($text);
+        if ($fee === null || $fee > 10000) {
+            $this->tg->send($chatId, 'اكتبي سعر الكرتون رقماً بالدرهم، مثلاً <code>165</code>.');
+
+            return;
+        }
+        $basket = ProcurementBatch::findOrFail($state['basket']);
+        $this->baskets->update($basket, ['carton_fee_aed' => $fee]);
+
+        // الموعد التلقائي = نفس حساب مرحلة «تم الطلب»
+        $stage = \App\Models\ShipmentStage::active()->where('key', 'ordered')->first();
+        $auto = $stage ? $this->baskets->etaFrom($stage, now()) : null;
+        $buttons = $auto ? [[['text' => '⏱️ تلقائي: '.\App\Services\Baskets\BasketService::arabicRange($auto[0], $auto[1])]]] : [];
+        $buttons[] = [['text' => self::BTN_CANCEL]];
+
+        $this->save($chatId, ['step' => 'close_eta'] + $state);
+        $this->tg->send($chatId, "4️⃣ <b>موعد وصول الشحنة</b> للزبائن؟\nاكتبي تاريخ متل <code>20/12</code> أو مدة متل <code>18-20/12</code>، أو اختاري التلقائي.",
+            ['keyboard' => $buttons, 'resize_keyboard' => true]);
+    }
+
+    private function onCloseEta(int $chatId, array $state, string $text): void
+    {
+        $eta = null;
+        if (! str_starts_with($text, '⏱️')) {
+            $eta = self::parseEta($text);
+            if (! $eta) {
+                $this->tg->send($chatId, 'ما فهمت التاريخ 🙈 اكتبي متل <code>20/12</code> أو <code>18-20/12</code>.');
+
+                return;
+            }
+        }
+        $state['eta'] = $eta ? [$eta[0]->toDateString(), $eta[1]->toDateString()] : null;
+        $this->askCloseConfirm($chatId, ProcurementBatch::findOrFail($state['basket']), $state);
+    }
+
+    /** «20/12» أو «18-20/12» أو «20/12/2026» ← [من، إلى] (تاريخ فات = السنة الجاية) */
+    public static function parseEta(string $text): ?array
+    {
+        $t = OrderPost::digits(trim($text));
+        if (! preg_match('#^(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?\s*/\s*(\d{1,2})(?:\s*/\s*(\d{2,4}))?$#u', $t, $m)) {
+            return null;
+        }
+        $year = ! empty($m[4]) ? (int) (strlen($m[4]) === 2 ? '20'.$m[4] : $m[4]) : (int) now()->year;
+        $month = (int) $m[3];
+        $d1 = (int) $m[1];
+        $d2 = ! empty($m[2]) ? (int) $m[2] : $d1;
+        if (! checkdate($month, $d1, $year) || ! checkdate($month, $d2, $year) || $d2 < $d1) {
+            return null;
+        }
+        $from = \Illuminate\Support\Carbon::create($year, $month, $d1)->startOfDay();
+        $to = \Illuminate\Support\Carbon::create($year, $month, $d2)->startOfDay();
+        if (empty($m[4]) && $to->lt(today())) {
+            $from->addYear();
+            $to->addYear();
+        }
+
+        return [$from, $to];
+    }
+
+    private function askCloseConfirm(int $chatId, ProcurementBatch $basket, array $state): void
     {
         $s = $this->calculator->calculate($basket)['summary'];
-        $warn = [];
+        $rate = (float) $basket->exchange_rate;
+        $n = fn ($v) => number_format((int) $v);
+        $eta = $state['eta'] ?? null;
+        $etaText = $eta ? \App\Services\Baskets\BasketService::arabicRange(\Illuminate\Support\Carbon::parse($eta[0]), \Illuminate\Support\Carbon::parse($eta[1])) : 'تلقائي';
+
+        $lines = [
+            "🔒 تسكير <b>{$basket->title}</b>؟",
+            '',
+            "👥 الزبائن: {$s['customers']} · 🖼️ القطع: {$s['pieces']}",
+            '',
+            '🛒 طلبية شي إن: '.($s['shein_total_aed'] !== null ? '<b>'.$this->aed($s['shein_total_aed']).'</b>' : '— (ما انكتبت)'),
+            "📦 الكراتين: {$s['cartons_count']} × ".$this->aed($s['carton_fee_aed']).' = '.$this->aed($s['shipping_aed']),
+            '💵 التكلفة الكلية: <b>'.$this->aed($s['total_aed']).'</b> ≈ '.$n($s['cost_syp']).' ل.س',
+            '',
+            '💰 المطلوب من الزبائن: <b>'.$n($s['due_syp']).' ل.س</b>',
+            '✅ المدفوع: '.$n($s['paid_syp']).' ل.س · ⏳ الباقي: <b>'.$n($s['balance_syp']).' ل.س</b>',
+        ];
+        if ($s['margin_syp'] !== null) {
+            $lines[] = ($s['margin_syp'] >= 0 ? '📈 الربح المتوقع: ' : '📉 خسارة: ').'<b>'.$n(abs($s['margin_syp'])).' ل.س</b>';
+        }
+        $lines[] = '';
+        $lines[] = "🚚 موعد الوصول: <b>{$etaText}</b>";
         if ($s['unpriced_items']) {
-            $warn[] = "⚠️ {$s['unpriced_items']} صورة بلا سعر";
+            $lines[] = "⚠️ {$s['unpriced_items']} صورة بلا سعر";
         }
         if ($s['customers_without_deposit']) {
-            $warn[] = "⚠️ {$s['customers_without_deposit']} زبونة دفعت أقل من العربون";
+            $lines[] = "⚠️ {$s['customers_without_deposit']} زبونة دفعت أقل من العربون";
         }
+        $lines[] = '';
+        $lines[] = 'بعد التسكير بيوصل لكل زبونة إشعار بالباقي والموعد، وبتنفتح سلة جديدة.';
 
-        $this->save($chatId, ['step' => 'close_confirm', 'items' => [], 'basket' => $basket->id]);
-        $this->tg->send($chatId,
-            "🔒 تسكير <b>{$basket->title}</b>؟\n\n".
-            "الزبائن: {$s['customers']} · الصور: {$s['pieces']} · الكراتين: {$s['cartons_count']}\n".
-            'طلبية شي إن: '.number_format($s['total_aed'], 2)." د.إ\n".
-            'المطلوب من الزبائن: '.number_format($s['due_syp'])." ل.س\n".
-            'الباقي عليهن: <b>'.number_format($s['balance_syp']).' ل.س</b>'.
-            ($warn ? "\n\n".implode("\n", $warn) : '').
-            "\n\nبعد التسكير بيوصل لكل زبونة إشعار بالباقي والموعد، وبتنفتح سلة جديدة.",
-            ['keyboard' => [[['text' => self::BTN_CONFIRM_CLOSE]], [['text' => self::BTN_CANCEL]]], 'resize_keyboard' => true],
-        );
+        $this->save($chatId, ['step' => 'close_confirm'] + $state);
+        $this->tg->send($chatId, implode("\n", $lines),
+            ['keyboard' => [[['text' => self::BTN_CONFIRM_CLOSE]], [['text' => self::BTN_CANCEL]]], 'resize_keyboard' => true]);
     }
 
-    private function onCloseConfirm(int $chatId, User $user, string $text): void
+    private function aed(float|int|string|null $v): string
+    {
+        $v = (float) $v;
+
+        return (floor($v) == $v ? number_format($v) : number_format($v, 2)).' د.إ';
+    }
+
+    /** «1,250.50» / «١٢٥٠» / «165 د.إ» ← 1250.5 */
+    private function decimal(string $text): ?float
+    {
+        $t = str_replace(',', '', OrderPost::digits($text));
+        if (! preg_match('/(\d+(?:\.\d+)?)/', $t, $m)) {
+            return null;
+        }
+
+        return (float) $m[1];
+    }
+
+    private function onCloseConfirm(int $chatId, User $user, array $state, string $text): void
     {
         if ($text !== self::BTN_CONFIRM_CLOSE) {
             $this->tg->send($chatId, 'اضغطي «'.self::BTN_CONFIRM_CLOSE.'» أو «'.self::BTN_CANCEL.'».');
@@ -513,7 +639,8 @@ class BasketBot
         }
 
         try {
-            $result = $this->baskets->close($basket, $user);
+            $eta = ! empty($state['eta']) ? [\Illuminate\Support\Carbon::parse($state['eta'][0]), \Illuminate\Support\Carbon::parse($state['eta'][1])] : null;
+            $result = $this->baskets->close($basket, $user, $eta);
         } catch (ValidationException $e) {
             $this->tg->send($chatId, '⚠️ '.collect($e->errors())->flatten()->first(), $this->menu());
 
