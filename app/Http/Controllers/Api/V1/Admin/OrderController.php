@@ -194,6 +194,7 @@ class OrderController extends Controller
     private function expressDetail(ExpressErrandRequest $e): array
     {
         $e->load('user');
+        $quote = is_array($e->quote_breakdown) ? $e->quote_breakdown : [];
 
         return [
             'type' => 'express',
@@ -203,29 +204,42 @@ class OrderController extends Controller
                 'status' => $e->status,
                 'status_label' => ExpressErrandRequest::STATUS_LABELS[$e->status] ?? $e->status,
                 'is_late' => $this->list->isLate('express', $e->status, $e->updated_at?->toDateTimeString(), now()),
-                'service_type' => $e->service_type,
-                'category' => $e->category,
-                'store_name' => $e->store_name ?: $e->store_preference,
+                'service_type' => ExpressErrandRequest::SERVICE_LABELS[$e->service_type] ?? $e->service_type,
+                'category' => $e->category ? (ExpressErrandRequest::CATEGORY_LABELS[$e->category] ?? $e->category) : null,
+                'store_name' => $e->store_name ?: (in_array($e->store_preference, [null, '', 'any'], true) ? null : $e->store_preference),
                 'origin' => trim(($e->origin_governorate ?? '').' '.($e->origin_details ?? '')) ?: null,
                 'destination' => $e->destination_governorate,
                 'delivery_address' => $e->delivery_address,
                 'contact_phone' => $e->contact_phone,
                 'parcel' => trim(($e->parcel_description ?? '').' '.($e->parcel_size ?? '')) ?: null,
-                'urgency' => $e->urgency,
+                'urgency' => $e->urgency ? (ExpressErrandRequest::URGENCY_LABELS[$e->urgency] ?? $e->urgency) : null,
+                'carrier' => $quote['carrier_label'] ?? null,
                 'budget_syp' => $e->budget_syp !== null ? (int) $e->budget_syp : null,
                 'total_syp' => $e->quote_total_syp !== null ? (int) $e->quote_total_syp : null,
                 'customer_notes' => $e->customer_note,
                 'created_at' => $e->created_at?->toIso8601String(),
             ],
             'customer' => $this->customer($e->user),
-            'items' => collect(is_array($e->items) ? $e->items : [])->map(fn ($i) => [
-                'name' => is_array($i) ? ($i['name'] ?? $i['title'] ?? 'غرض') : (string) $i,
-                'variant' => is_array($i) ? ($i['notes'] ?? $i['details'] ?? null) : null,
-                'image_url' => null,
-                'quantity' => is_array($i) ? (int) ($i['quantity'] ?? $i['qty'] ?? 1) : 1,
-                'unit_syp' => null,
-                'line_syp' => null,
-            ])->values(),
+            // أغراض المشوار: الكمية نص حر («1 كيلو»)، فتُعرض كما كتبتها الزبونة
+            'items' => collect(is_array($e->items) ? $e->items : [])
+                ->filter(fn ($i) => is_array($i) ? filled($i['name'] ?? $i['title'] ?? null) : filled($i))
+                ->map(fn ($i) => [
+                    'name' => is_array($i) ? (string) ($i['name'] ?? $i['title']) : (string) $i,
+                    'variant' => is_array($i) ? (string) ($i['qty'] ?? $i['quantity'] ?? $i['notes'] ?? '') ?: null : null,
+                    'image_url' => null,
+                    'quantity' => null,
+                    'unit_syp' => null,
+                    'line_syp' => null,
+                ])->values(),
+            // تفصيل السعر كما حسبه النظام للزبونة (أجور المشوار/المسار/الحجم/الشحن)
+            'quote' => [
+                'lines' => collect($quote['lines'] ?? [])->map(fn ($l) => [
+                    'label' => (string) ($l['label'] ?? ''),
+                    'amount_syp' => (int) ($l['amount_syp'] ?? 0),
+                ])->values(),
+                'total_syp' => $e->quote_total_syp !== null ? (int) $e->quote_total_syp : null,
+                'note' => $quote['disclaimer'] ?? null,
+            ],
             'next' => collect(ExpressErrandRequest::TRANSITIONS[$e->status] ?? [])
                 ->map(fn ($s) => ['status' => $s, 'label' => ExpressErrandRequest::STATUS_LABELS[$s]])->values(),
         ];
