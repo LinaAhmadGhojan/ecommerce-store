@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ArrowRight, Banknote, Coins, Package, Receipt, Users, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowRight, Banknote, Coins, FileText, Package, Receipt, Tags, Users, Wallet } from "lucide-react";
 import { RequirePermission } from "@/components/auth/RequirePermission";
 import { AddCustomerForm } from "@/components/baskets/AddCustomerForm";
 import { CartonsForm } from "@/components/baskets/CartonsForm";
@@ -108,6 +108,24 @@ async function BasketView({ id }: { id: number }) {
             <h2 id="customers-title" className="text-lg font-bold text-brand-800 dark:text-brand-100">
               الزبائن ({formatNumber(s.customers)})
             </h2>
+            {d.customers.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href={`/api/baskets/${b.id}/export/sheet`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-bold text-brand-700 hover:bg-brand-50 dark:text-brand-100"
+                >
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                  ورقة الفرز
+                </a>
+                <a
+                  href={`/api/baskets/${b.id}/export/labels`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-bold text-brand-700 hover:bg-brand-50 dark:text-brand-100"
+                >
+                  <Tags className="h-4 w-4" aria-hidden="true" />
+                  ليبلات الكل
+                </a>
+              </div>
+            )}
           </div>
           {b.is_open && <AddCustomerForm basketId={b.id} />}
           {d.customers.length === 0 ? (

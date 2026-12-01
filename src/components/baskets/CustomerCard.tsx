@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { Banknote, ChevronDown, ImageOff, Plus, Trash2 } from "lucide-react";
+import { Banknote, ChevronDown, ImageOff, Plus, Tag, Trash2 } from "lucide-react";
 import { addItem, recordPayment, removeCustomer, removeItem, updateCustomerTerms } from "@/app/actions/baskets";
 import { btn, FormMessage, inputCls, Label } from "@/components/ui/form";
 import { PAYMENT_METHODS, type ActionResult, type BasketCustomer } from "@/lib/baskets";
@@ -54,6 +54,14 @@ export function CustomerCard({ basketId, c, open: basketOpen }: { basketId: numb
       {expanded && (
         <div className="space-y-4 border-t border-border p-4">
           <FormMessage state={msg} />
+
+          <a
+            href={`/api/baskets/${basketId}/export/labels?customer=${c.id}`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-sm font-bold text-brand-700 hover:bg-brand-50 dark:text-brand-100"
+          >
+            <Tag className="h-4 w-4" aria-hidden="true" />
+            ليبل {c.customer.name ?? ""}
+          </a>
 
           {/* القطع */}
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
