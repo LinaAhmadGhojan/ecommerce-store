@@ -762,19 +762,9 @@ class BasketBot
     {
         $c = $this->calculator->calculate($basket->fresh())['customers'][$pr->id] ?? null;
 
-        $lines = ["✅ انضافت <b>{$customer->name}</b> لـ «{$basket->title}»"];
-        if ($c) {
-            $lines[] = "الصور: {$c['pieces']} · المطلوب: <b>".number_format($c['due_syp']).' ل.س</b>';
-            $lines[] = 'المدفوع: '.number_format($c['paid_syp']).' ل.س · الباقي: <b>'.number_format($c['balance_syp']).' ل.س</b>';
-            if ($c['due_syp'] === 0) {
-                $lines[] = '⚠️ ما في سعر — حطّيه من اللوحة قبل التسكير.';
-            }
-        }
-        if ($pickup) {
-            $lines[] = "الاستلام: {$pickup}";
-        }
-
-        $this->tg->send($chatId, implode("\n", $lines).$extra, $this->menu());
+        // نفس بطاقة القناة: الاسم / الرقم / الاستلام / الصور / المبالغ
+        $card = TeamChannel::card($pr->fresh(['customer']), $c);
+        $this->tg->send($chatId, "✅ انضافت لـ «{$basket->title}»\n\n".$card.$extra, $this->menu());
 
         $this->audit($user, 'telegram.baskets.customers.add', $basket->id, ['customer' => $customer->name, 'pieces' => $c['pieces'] ?? null, 'amount_syp' => $c['due_syp'] ?? null]);
         if (! $skipTeam) {
