@@ -83,9 +83,12 @@ export default async function OrderPage({ params }: PageProps<"/orders/[type]/[i
             </section>
           )}
 
-          {/* القطع */}
+          {/* القطع — للإكسبرس: «الأغراض» وتختفي إن كان الطلب طرداً بلا أغراض */}
+          {(d.type !== "express" || d.items.length > 0) && (
           <section aria-labelledby="items-title" className="rounded-2xl border border-border bg-surface p-4">
-            <h2 id="items-title" className="mb-3 font-bold text-brand-800 dark:text-brand-100">القطع ({d.items.length})</h2>
+            <h2 id="items-title" className="mb-3 font-bold text-brand-800 dark:text-brand-100">
+              {d.type === "express" ? "الأغراض المطلوبة" : "القطع"} ({d.items.length})
+            </h2>
             {d.items.length === 0 ? (
               <p className="text-sm text-muted">لا قطع مسجّلة.</p>
             ) : (
@@ -103,8 +106,7 @@ export default async function OrderPage({ params }: PageProps<"/orders/[type]/[i
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{it.name}</p>
                       <p className="text-sm text-muted">
-                        × {it.quantity}
-                        {it.variant ? ` · ${it.variant}` : ""}
+                        {[it.quantity !== null ? `× ${it.quantity}` : null, it.variant].filter(Boolean).join(" · ")}
                       </p>
                     </div>
                     {it.line_syp !== null && <b>{formatSyp(it.line_syp)}</b>}
@@ -113,6 +115,7 @@ export default async function OrderPage({ params }: PageProps<"/orders/[type]/[i
               </ul>
             )}
           </section>
+          )}
 
           {/* الخط الزمني (متجر) */}
           {d.timeline && d.timeline.length > 0 && (
@@ -166,6 +169,17 @@ export default async function OrderPage({ params }: PageProps<"/orders/[type]/[i
           {/* المبلغ */}
           <section className="rounded-2xl border border-border bg-surface p-4">
             <h2 className="mb-2 font-bold text-brand-800 dark:text-brand-100">المبلغ</h2>
+            {d.quote && d.quote.lines.length > 0 && (
+              <dl className="mb-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
+                {d.quote.lines.map((l, i) => (
+                  <div key={i} className="contents">
+                    <dt className="text-muted">{l.label}</dt>
+                    <dd className="text-end">{formatSyp(l.amount_syp)}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {d.type === "express" && num("total_syp") === null && <p className="text-sm text-muted">لم يُحسب سعر لهذا الطلب بعد.</p>}
             <dl className="grid grid-cols-2 gap-y-1 text-sm">
               {num("subtotal_syp") !== null && (<><dt className="text-muted">القطع</dt><dd className="text-end">{formatSyp(num("subtotal_syp")!)}</dd></>)}
               {num("shipping_syp") ? (<><dt className="text-muted">التوصيل</dt><dd className="text-end">{formatSyp(num("shipping_syp")!)}</dd></>) : null}
@@ -174,6 +188,7 @@ export default async function OrderPage({ params }: PageProps<"/orders/[type]/[i
               {num("paid_syp") !== null && (<><dt className="text-muted">المدفوع</dt><dd className="text-end">{formatSyp(num("paid_syp")!)}</dd></>)}
               {num("balance_syp") !== null && (<><dt className="font-bold text-gold-600">الباقي</dt><dd className="text-end font-bold text-gold-600">{formatSyp(num("balance_syp")!)}</dd></>)}
             </dl>
+            {d.quote?.note && <p className="mt-2 text-xs text-muted">{d.quote.note}</p>}
             {d.payment && (
               <p className="mt-2 text-sm text-muted">
                 الدفع: {PAYMENT_METHODS[d.payment.method] ?? d.payment.method} · {d.payment.status === "paid" ? "مدفوع ✓" : "بانتظار الدفع"}
@@ -209,6 +224,8 @@ export default async function OrderPage({ params }: PageProps<"/orders/[type]/[i
               <h2 className="mb-2 font-bold text-brand-800 dark:text-brand-100">تفاصيل المشوار</h2>
               <dl className="space-y-1">
                 {[
+                  ["الخدمة", str("service_type")],
+                  ["النوع", str("category")],
                   ["المتجر", str("store_name")],
                   ["من", str("origin")],
                   ["إلى", str("destination")],
@@ -216,6 +233,7 @@ export default async function OrderPage({ params }: PageProps<"/orders/[type]/[i
                   ["هاتف التواصل", str("contact_phone")],
                   ["الطرد", str("parcel")],
                   ["الاستعجال", str("urgency")],
+                  ["الشحن", str("carrier")],
                 ]
                   .filter(([, v]) => v)
                   .map(([k, v]) => (

@@ -37,7 +37,9 @@ export type OrderDetail = {
     [k: string]: unknown;
   };
   customer: { id: number; name: string; phone: string | null; email: string | null } | null;
-  items: { name: string; variant: string | null; image_url: string | null; quantity: number; unit_syp: number | null; line_syp: number | null }[];
+  items: { name: string; variant: string | null; image_url: string | null; quantity: number | null; unit_syp: number | null; line_syp: number | null }[];
+  // إكسبرس: تفصيل السعر كما حُسب للزبونة
+  quote?: { lines: { label: string; amount_syp: number }[]; total_syp: number | null; note: string | null };
   next: { status: string; label: string }[];
   // متجر
   address?: Record<string, string> | null;
