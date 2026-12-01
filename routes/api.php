@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\VendorController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\V1\Admin\AuthController as V1AdminAuthController;
 use App\Http\Controllers\Api\V1\Admin\BasketController as V1AdminBasketController;
+use App\Http\Controllers\Api\V1\Admin\AlertController as V1AdminAlertController;
 use App\Http\Controllers\Api\V1\Admin\MarketerController as V1AdminMarketerController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as V1AdminSettingsController;
 use App\Http\Controllers\Api\V1\Admin\CustomerPaymentController as V1AdminCustomerPaymentController;
@@ -227,6 +228,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/logout', [V1AdminAuthController::class, 'logout'])->name('logout');
             Route::get('/overview', V1AdminOverviewController::class)
                 ->middleware('can:dashboard.view')->name('overview');
+
+            // جرس اللوحة (D8) — كل موظفة ترى إشعارات أقسامها فقط
+            Route::get('/alerts', [V1AdminAlertController::class, 'index'])->name('alerts.index');
+            Route::post('/alerts/read', [V1AdminAlertController::class, 'read'])->name('alerts.read');
 
             // المسوّقات والعمولات
             Route::middleware('can:marketers.manage')->prefix('marketers')->name('marketers.')->group(function () {

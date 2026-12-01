@@ -69,7 +69,7 @@ class SubmitPurchaseRequestPaymentAction
             $receiptPath = $receipt->store('receipts/'.date('Y/m'), 'public');
         }
 
-        return PurchaseRequestPayment::create([
+        $payment = PurchaseRequestPayment::create([
             'purchase_request_id' => $purchaseRequest->id,
             'amount_syp'          => $amountSyp,
             'method'              => $method,
@@ -78,5 +78,16 @@ class SubmitPurchaseRequestPaymentAction
             'customer_notes'      => $data['customer_notes'] ?? null,
             'submitted_at'        => now(),
         ]);
+
+        app(\App\Services\Orders\OrderAlertService::class)->pushAdmin(
+            'payment_receipt',
+            'دفعة بانتظار التأكيد · R-'.$purchaseRequest->id,
+            ($purchaseRequest->customer?->name ?: 'زبونة').' أرسلت '.number_format($amountSyp).' ل.س',
+            'وصلت دفعة بانتظار التأكيد',
+            null,
+            ['purchase_request_id' => $purchaseRequest->id, 'payment_id' => $payment->id],
+        );
+
+        return $payment;
     }
 }

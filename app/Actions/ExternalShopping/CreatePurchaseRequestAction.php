@@ -31,6 +31,14 @@ class CreatePurchaseRequestAction
 
             $purchaseRequest = $purchaseRequest->load('items', 'platform', 'customer');
             app(CustomerOrderNotifier::class)->notifyExternalCreated($purchaseRequest);
+            app(\App\Services\Orders\OrderAlertService::class)->pushAdmin(
+                'link_new',
+                'رابط جديد R-'.$purchaseRequest->id,
+                ($customer->name ?: 'زبونة').' أرسلت طلب رابط — يحتاج تسعير',
+                'وصل طلب رابط جديد',
+                null,
+                ['purchase_request_id' => $purchaseRequest->id],
+            );
 
             return $purchaseRequest;
         });
