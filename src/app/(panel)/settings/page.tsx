@@ -1,4 +1,5 @@
-import { Coins, Package, Truck, Users } from "lucide-react";
+import Link from "next/link";
+import { Coins, History, Package, Truck, Users } from "lucide-react";
 import { GeneralForm, RateForm, StageRow, type Stage } from "@/components/settings/SettingsForms";
 import { StaffManager, type RoleInfo, type StaffRow } from "@/components/settings/StaffManager";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -80,6 +81,9 @@ export default async function SettingsPage() {
         {staff && (
           <Card icon={Users} title="الموظفون والصلاحيات" wide>
             <StaffManager staff={staff.data} roles={staff.roles} meId={user.id} />
+            <Link href="/settings/audit" className="mt-4 inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-semibold text-brand-600 hover:bg-brand-50 dark:hover:bg-white/5">
+              <History className="h-4 w-4" aria-hidden="true" /> سجل النشاط: من فعل ماذا ومتى
+            </Link>
           </Card>
         )}
       </div>
