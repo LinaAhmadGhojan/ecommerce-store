@@ -7,7 +7,7 @@ import { btn, FormMessage, inputCls, Label } from "@/components/ui/form";
 import type { ActionResult } from "@/lib/baskets";
 import { timeAgo } from "@/lib/format";
 
-export type StaffRow = { id: number; name: string; email: string; phone: string | null; role: string; role_label: string; is_active: boolean; last_seen_at: string | null };
+export type StaffRow = { id: number; name: string; email: string; phone: string | null; role: string; role_label: string; is_active: boolean; telegram_user_id: number | null; last_seen_at: string | null };
 export type RoleInfo = { key: string; label: string; permissions: string[] };
 
 export function StaffManager({ staff, roles, meId }: { staff: StaffRow[]; roles: RoleInfo[]; meId: number }) {
@@ -132,6 +132,29 @@ function StaffItem({ u, roles, isMe }: { u: StaffRow; roles: RoleInfo[]; isMe: b
         </button>
       </div>
       <FormMessage state={msg ?? pwState} />
+      {u.role !== "driver" && (
+        <form
+          action={(f) => {
+            const v = String(f.get("tg") ?? "").replace(/\D/g, "");
+            start(async () => setMsg(await updateStaff(u.id, { telegram_user_id: v ? Number(v) : null })));
+          }}
+          className="mt-2 flex items-center gap-2 text-sm"
+        >
+          <label htmlFor={`tg-${u.id}`} className="shrink-0 text-muted">تلغرام:</label>
+          <input
+            key={u.telegram_user_id ?? "none"}
+            id={`tg-${u.id}`}
+            name="tg"
+            inputMode="numeric"
+            dir="ltr"
+            defaultValue={u.telegram_user_id ?? ""}
+            placeholder="الرقم الذي يرسله البوت لها"
+            className="h-9 w-48 rounded-lg border border-border bg-surface px-2 text-left"
+          />
+          <button type="submit" disabled={pending} className="rounded-lg border border-border px-2 py-1 font-semibold">ربط</button>
+          {u.telegram_user_id && <span className="text-brand-600">✓ مربوط</span>}
+        </form>
+      )}
       {pw && (
         <form action={pwAction} className="mt-2 flex gap-2">
           <label htmlFor={`pw-${u.id}`} className="sr-only">كلمة مرور جديدة</label>
