@@ -13,7 +13,7 @@ export function RateForm({ rate }: { rate: number }) {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[10rem_1fr]">
         <div>
           <Label htmlFor="rate">ليرة لكل درهم</Label>
-          <input id="rate" name="rate" inputMode="decimal" required defaultValue={rate} className={inputCls} />
+          <input key={rate} id="rate" name="rate" inputMode="decimal" required defaultValue={rate} className={inputCls} />
         </div>
         <div>
           <Label htmlFor="rate-note">ملاحظة (اختياري)</Label>
@@ -35,11 +35,11 @@ export function GeneralForm({ cartonFee, deposit }: { cartonFee: number; deposit
       <div className="grid grid-cols-2 gap-3">
         <div>
           <Label htmlFor="carton_fee_aed">شحن الكرتون (د.إ)</Label>
-          <input id="carton_fee_aed" name="carton_fee_aed" type="number" step="0.01" min={0} required defaultValue={cartonFee} className={inputCls} />
+          <input key={cartonFee} id="carton_fee_aed" name="carton_fee_aed" type="number" step="0.01" min={0} required defaultValue={cartonFee} className={inputCls} />
         </div>
         <div>
           <Label htmlFor="deposit_percent">العربون (%)</Label>
-          <input id="deposit_percent" name="deposit_percent" type="number" min={0} max={100} required defaultValue={deposit} className={inputCls} />
+          <input key={deposit} id="deposit_percent" name="deposit_percent" type="number" min={0} max={100} required defaultValue={deposit} className={inputCls} />
         </div>
       </div>
       <p className="text-xs text-muted">سعر الكرتون يُثبَّت لكل سلة عند فتحها. الزبونة التي دفعت أقل من نسبة العربون تظهر «عربون ناقص» في السلة.</p>

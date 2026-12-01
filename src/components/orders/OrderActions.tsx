@@ -89,7 +89,7 @@ export function DriverPicker({ orderId, current, drivers }: { orderId: number; c
       <FormMessage state={state} />
       <Label htmlFor="driver_id">المندوب</Label>
       <div className="flex gap-2">
-        <select id="driver_id" name="driver_id" required defaultValue={current?.id ?? ""} className={`${inputCls} flex-1`}>
+        <select key={current?.id ?? "none"} id="driver_id" name="driver_id" required defaultValue={current?.id ?? ""} className={`${inputCls} flex-1`}>
           <option value="" disabled>اختاري مندوباً</option>
           {drivers.map((dr) => (
             <option key={dr.id} value={dr.id}>

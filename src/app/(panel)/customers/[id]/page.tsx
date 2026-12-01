@@ -3,15 +3,16 @@ import { notFound } from "next/navigation";
 import { ArrowRight, Banknote, ExternalLink, Phone, Receipt, Wallet } from "lucide-react";
 import { RequirePermission } from "@/components/auth/RequirePermission";
 import { EditCustomer } from "@/components/customers/EditCustomer";
+import { CustomerMarketer } from "@/components/marketers/MarketerForms";
 import { StatCard } from "@/components/ui/StatCard";
 import { ApiError } from "@/lib/api";
-import { panelFetch } from "@/lib/dal";
+import { panelFetch, requireUser } from "@/lib/dal";
 import { formatDay, formatSyp } from "@/lib/format";
 
 export const metadata = { title: "كشف حساب زبونة" };
 
 type Statement = {
-  customer: { id: number; name: string; phone: string | null; email: string | null; is_guest: boolean; joined_at: string | null };
+  customer: { id: number; name: string; phone: string | null; email: string | null; is_guest: boolean; joined_at: string | null; marketer: { id: number; name: string; code: string } | null };
   summary: { due_syp: number; paid_syp: number; balance_syp: number; credit_syp: number; store_credit_syp: number };
   entries: {
     date: string | null;
@@ -47,6 +48,10 @@ async function View({ id }: { id: string }) {
 
   const c = d.customer;
   const s = d.summary;
+  const [user, marketers] = await Promise.all([
+    requireUser(),
+    panelFetch<{ data: { id: number; name: string; code: string }[] }>("/v1/admin/marketer-options").then((r) => r.data).catch(() => []),
+  ]);
 
   return (
     <>
@@ -74,6 +79,12 @@ async function View({ id }: { id: string }) {
         </div>
         <EditCustomer id={c.id} name={c.name} phone={c.phone} />
       </header>
+
+      {(marketers.length > 0 || c.marketer) && (
+        <section className="mb-6 max-w-xl rounded-2xl border border-border bg-surface p-4">
+          <CustomerMarketer customerId={c.id} current={c.marketer} options={marketers} canChange={user.role === "admin"} />
+        </section>
+      )}
 
       <section aria-label="ملخص الحساب" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="مجموع طلباتها" value={formatSyp(s.due_syp)} icon={Receipt} />
