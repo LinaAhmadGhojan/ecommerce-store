@@ -98,6 +98,11 @@ class OrderPost
             ? (float) str_replace(',', '.', $raw)
             : (float) preg_replace('/[.,]/', '', $raw);
 
+        // رقم صغير بلا «الف» (العربون ١٠٠) = بالألوف — ما في مبلغ زبونة أقل من ألف ليرة
+        if ($mult === 1 && $number > 0 && $number < 1000) {
+            $mult = 1000;
+        }
+
         $amount = (int) round($number * $mult);
 
         return $amount > 0 ? $amount : null;

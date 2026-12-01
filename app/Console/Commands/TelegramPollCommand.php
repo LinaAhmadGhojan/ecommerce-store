@@ -36,12 +36,15 @@ class TelegramPollCommand extends Command
         $offset = Cache::get('tg:poll-offset');
         do {
             try {
-                foreach ($tg->getUpdates($offset, $this->option('once') ? 0 : 25) as $update) {
+                // ألبوم عم يوصل: انتظار قصير حتى نبعت تأكيده بعد آخر صورة
+                $wait = $this->option('once') ? 0 : ($bot->hasPendingAlbums() ? 1 : 25);
+                foreach ($tg->getUpdates($offset, $wait) as $update) {
                     $offset = $update['update_id'] + 1;
                     Cache::forever('tg:poll-offset', $offset);
                     $bot->handle($update);
                     $this->line('• رسالة من '.($update['message']['from']['first_name'] ?? '?'));
                 }
+                $bot->flushAlbums();
             } catch (\Throwable $e) {
                 $this->warn('انقطاع مؤقت: '.$e->getMessage().' — إعادة المحاولة بعد 5 ثوانٍ');
                 sleep(5);
