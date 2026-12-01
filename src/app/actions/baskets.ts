@@ -51,12 +51,17 @@ export async function createBasket(_s: ActionResult, form: FormData): Promise<Ac
 }
 
 export async function updateCartons(basketId: number, _s: ActionResult, form: FormData): Promise<ActionResult> {
-  const raw = String(form.get("cartons_count") ?? "").trim();
-  const body: Record<string, unknown> = { cartons_count: raw === "" ? null : Number(raw) };
-  const fee = String(form.get("carton_fee_aed") ?? "").trim();
-  if (fee !== "") body.carton_fee_aed = Number(fee);
+  const shein = String(form.get("shein_total_aed") ?? "").trim();
+  const body: Record<string, unknown> = { shein_total_aed: shein === "" ? null : Number(shein) };
+  // بعد التسكير: سعر شي إن بس (الكراتين مقفولة)
+  if (form.get("locked") !== "1") {
+    const raw = String(form.get("cartons_count") ?? "").trim();
+    body.cartons_count = raw === "" ? null : Number(raw);
+    const fee = String(form.get("carton_fee_aed") ?? "").trim();
+    if (fee !== "") body.carton_fee_aed = Number(fee);
+  }
 
-  return run(() => panelFetch(base(basketId), { method: "PATCH", body }), "تم حفظ الكراتين وإعادة الحساب.");
+  return run(() => panelFetch(base(basketId), { method: "PATCH", body }), "تم الحفظ وإعادة الحساب.");
 }
 
 export async function closeBasket(basketId: number): Promise<ActionResult> {

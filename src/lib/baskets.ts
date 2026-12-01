@@ -26,6 +26,7 @@ export type BasketSummary = {
   customers: number;
   pieces: number;
   goods_aed: number;
+  shein_total_aed: number | null;
   cartons_count: number | null;
   carton_fee_aed: number;
   suggested_cartons: { min: number; max: number } | null;

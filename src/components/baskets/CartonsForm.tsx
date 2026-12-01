@@ -15,9 +15,25 @@ export function CartonsForm({ basketId, summary, locked }: { basketId: number; s
     <form action={action} className="space-y-3 rounded-2xl border border-border bg-surface p-4">
       <h2 className="flex items-center gap-2 font-bold text-brand-800 dark:text-brand-100">
         <Package className="h-5 w-5 text-brand-600" aria-hidden="true" />
-        الكراتين والشحن
+        طلبية شي إن والشحن
       </h2>
       <FormMessage state={state} />
+      {locked && <input type="hidden" name="locked" value="1" />}
+      <div>
+        <Label htmlFor="shein_total_aed">سعر طلبية شي إن (د.إ)</Label>
+        <input
+          id="shein_total_aed"
+          name="shein_total_aed"
+          type="number"
+          inputMode="decimal"
+          step="0.01"
+          min={0}
+          key={summary.shein_total_aed ?? "none"}
+          defaultValue={summary.shein_total_aed ?? ""}
+          placeholder="من فاتورة شي إن"
+          className={inputCls}
+        />
+      </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <Label htmlFor="cartons_count">عدد الكراتين</Label>
@@ -57,11 +73,9 @@ export function CartonsForm({ basketId, summary, locked }: { basketId: number; s
         ) : null}
         الشحن: <b>{summary.shipping_aed} د.إ</b> · نصيب القطعة <b>{summary.shipping_share_aed} د.إ</b>
       </p>
-      {!locked && (
-        <button type="submit" disabled={pending} className={btn.primary}>
-          {pending ? "جارٍ الحفظ…" : "حفظ وإعادة الحساب"}
-        </button>
-      )}
+      <button type="submit" disabled={pending} className={btn.primary}>
+        {pending ? "جارٍ الحفظ…" : "حفظ وإعادة الحساب"}
+      </button>
     </form>
   );
 }
