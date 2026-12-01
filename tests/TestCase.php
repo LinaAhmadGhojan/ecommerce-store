@@ -4,6 +4,7 @@ namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -15,5 +16,8 @@ abstract class TestCase extends BaseTestCase
 
         // لا اختبار يتصل بالإنترنت (Firebase، واتساب، تلغرام…) — أي طلب HTTP غير مزيّف يُفشل الاختبار
         Http::preventStrayRequests();
+
+        // إعدادات المتجر محفوظة في ملف على القرص المحلي — الاختبارات تعمل على نسخة وهمية حتى لا تغيّر الإعدادات الحقيقية
+        Storage::fake('local');
     }
 }

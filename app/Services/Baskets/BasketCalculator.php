@@ -44,6 +44,7 @@ class BasketCalculator
         $customers = [];
         $dueTotal = $paidTotal = $balanceTotal = 0;
         $withoutDeposit = 0;
+        $depositPercent = app(\App\Services\Admin\PanelSettings::class)->depositPercent();
 
         foreach ($requests as $pr) {
             $lines = [];
@@ -77,7 +78,9 @@ class BasketCalculator
             $dueTotal += $customerSyp;
             $paidTotal += $paid;
             $balanceTotal += $balance;
-            if ($paid === 0 && $customerSyp > 0) {
+            // عربون ناقص = دفعت أقل من النسبة المطلوبة (الإعدادات) من مبلغها
+            $depositRequired = (int) ceil($customerSyp * $depositPercent / 100);
+            if ($customerSyp > 0 && $paid < $depositRequired) {
                 $withoutDeposit++;
             }
 
@@ -88,6 +91,7 @@ class BasketCalculator
                 'paid_syp' => $paid,
                 'pending_syp' => $pending,
                 'balance_syp' => $balance,
+                'deposit_required_syp' => $depositRequired,
                 'lines' => $lines,
             ];
         }
@@ -114,7 +118,8 @@ class BasketCalculator
                 'balance_syp' => $balanceTotal,
                 'cost_complete' => $costComplete,                  // هل أُدخلت تكلفة كل القطع بالدرهم؟
                 'margin_syp' => $costComplete && $pieces > 0 ? $dueTotal - (int) round($totalAed * $rate) : null,
-                'customers_without_deposit' => $withoutDeposit,
+                'customers_without_deposit' => $withoutDeposit,   // دفعن أقل من نسبة العربون
+                'deposit_percent' => $depositPercent,
             ],
             'customers' => $customers,
         ];

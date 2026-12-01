@@ -289,6 +289,7 @@ class BasketController extends Controller
                     'paid_syp' => $c['paid_syp'],
                     'pending_syp' => $c['pending_syp'],
                     'balance_syp' => $c['balance_syp'],
+                    'deposit_required_syp' => $c['deposit_required_syp'],
                     'items' => $pr->items->map(fn (PurchaseRequestItem $i) => [
                         'id' => $i->id,
                         'product_name' => $i->product_name,
