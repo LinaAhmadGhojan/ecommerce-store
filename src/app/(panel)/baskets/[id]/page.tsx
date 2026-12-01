@@ -89,6 +89,12 @@ async function BasketView({ id }: { id: number }) {
         <StatCard label="الباقي" value={formatSyp(s.balance_syp)} icon={Banknote} tone={s.balance_syp > 0 ? "gold" : "brand"} />
       </section>
 
+      {s.unpriced_items > 0 && (
+        <p className="mt-4 flex items-center gap-2 rounded-xl bg-gold-100 px-3 py-2 text-sm font-semibold text-gold-600">
+          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          {s.unpriced_items} صورة بلا سعر — افتحي الزبونة ← «المبلغ والاستلام».
+        </p>
+      )}
       {s.customers_without_deposit > 0 && (
         <p className="mt-4 flex items-center gap-2 rounded-xl bg-gold-100 px-3 py-2 text-sm font-semibold text-gold-600">
           <AlertTriangle className="h-4 w-4" aria-hidden="true" />

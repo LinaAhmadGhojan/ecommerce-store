@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { Banknote, ChevronDown, ImageOff, Plus, Trash2 } from "lucide-react";
-import { addItem, recordPayment, removeCustomer, removeItem } from "@/app/actions/baskets";
+import { addItem, recordPayment, removeCustomer, removeItem, updateCustomerTerms } from "@/app/actions/baskets";
 import { btn, FormMessage, inputCls, Label } from "@/components/ui/form";
 import { PAYMENT_METHODS, type ActionResult, type BasketCustomer } from "@/lib/baskets";
 import { formatNumber, formatSyp } from "@/lib/format";
@@ -11,7 +11,7 @@ import { ItemFields } from "./ItemFields";
 /** صف زبونة: الملخص ظاهر، والتفاصيل (القطع، الدفعات، الإجراءات) تُفتح بالضغط. */
 export function CustomerCard({ basketId, c, open: basketOpen }: { basketId: number; c: BasketCustomer; open: boolean }) {
   const [expanded, setExpanded] = useState(false);
-  const [panel, setPanel] = useState<"pay" | "item" | null>(null);
+  const [panel, setPanel] = useState<"pay" | "item" | "terms" | null>(null);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<ActionResult>(undefined);
 
@@ -37,7 +37,9 @@ export function CustomerCard({ basketId, c, open: basketOpen }: { basketId: numb
             {noDeposit && <span className="ms-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">{c.paid_syp === 0 ? "بلا عربون" : "عربون ناقص"}</span>}
           </p>
           <p className="text-sm text-muted">
-            {formatNumber(c.pieces)} قطعة · <span dir="ltr">{c.customer.phone}</span>
+            {formatNumber(c.pieces)} صورة{c.customer.phone && <> · <span dir="ltr">{c.customer.phone}</span></>}
+            {c.pickup_location && <> · 📍 {c.pickup_location}</>}
+            {c.unpriced_items > 0 && <span className="ms-1 rounded-full bg-gold-100 px-2 py-0.5 text-xs font-bold text-gold-600">بلا سعر</span>}
           </p>
         </div>
         <div className="text-end">
@@ -80,14 +82,13 @@ export function CustomerCard({ basketId, c, open: basketOpen }: { basketId: numb
                 </div>
                 <div className="p-2 text-sm">
                   <p className="truncate font-semibold">{it.product_name}</p>
-                  <p className="font-bold">
-                    {formatSyp(it.unit_syp ?? it.price_syp ?? 0)}
-                    {it.quantity > 1 ? ` × ${it.quantity}` : ""}
-                  </p>
-                  <p className="text-muted">
-                    {it.size ? `${it.size} · ` : ""}
-                    {it.price_aed !== null ? `تكلفة ${it.price_aed} د.إ` : "بلا تكلفة"}
-                  </p>
+                  {c.agreed_total_syp === null && (
+                    <p className="font-bold">
+                      {it.price_syp !== null ? formatSyp(it.price_syp) : <span className="text-gold-600">بلا سعر</span>}
+                      {it.quantity > 1 ? ` × ${it.quantity}` : ""}
+                    </p>
+                  )}
+                  {it.price_aed !== null && <p className="text-muted">تكلفة {it.price_aed} د.إ</p>}
                 </div>
               </li>
             ))}
@@ -120,6 +121,9 @@ export function CustomerCard({ basketId, c, open: basketOpen }: { basketId: numb
             </button>
             {basketOpen && (
               <>
+                <button type="button" className={btn.ghost} onClick={() => setPanel(panel === "terms" ? null : "terms")}>
+                  المبلغ والاستلام
+                </button>
                 <button type="button" className={btn.ghost} onClick={() => setPanel(panel === "item" ? null : "item")}>
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   قطعة
@@ -139,6 +143,7 @@ export function CustomerCard({ basketId, c, open: basketOpen }: { basketId: numb
 
           {panel === "pay" && <PaymentForm basketId={basketId} c={c} onDone={() => setPanel(null)} />}
           {panel === "item" && <AddItemForm basketId={basketId} requestId={c.id} />}
+          {panel === "terms" && <TermsForm basketId={basketId} c={c} onDone={() => setPanel(null)} />}
         </div>
       )}
     </li>
@@ -204,6 +209,32 @@ function AddItemForm({ basketId, requestId }: { basketId: number; requestId: num
       <button type="submit" disabled={pending} className={btn.primary}>
         {pending ? "جارٍ الإضافة…" : "إضافة القطعة"}
       </button>
+    </form>
+  );
+}
+
+/** المبلغ الكلي للزبونة («السعر 122 الف») ومكان الاستلام */
+function TermsForm({ basketId, c, onDone }: { basketId: number; c: BasketCustomer; onDone: () => void }) {
+  const [state, action, pending] = useActionState(async (s: ActionResult, f: FormData) => {
+    const r = await updateCustomerTerms(basketId, c.id, s, f);
+    if (r?.ok) onDone();
+    return r;
+  }, undefined);
+
+  return (
+    <form action={action} className="space-y-3 rounded-xl bg-background p-3">
+      <FormMessage state={state} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <Label htmlFor={`total-${c.id}`}>المبلغ الكلي (ل.س)</Label>
+          <input id={`total-${c.id}`} name="agreed_total_syp" inputMode="numeric" defaultValue={c.agreed_total_syp ?? ""} placeholder="فارغ = مجموع أسعار القطع" className={inputCls} />
+        </div>
+        <div>
+          <Label htmlFor={`pickup-${c.id}`}>مكان الاستلام</Label>
+          <input id={`pickup-${c.id}`} name="pickup_location" defaultValue={c.pickup_location ?? ""} className={inputCls} />
+        </div>
+      </div>
+      <button type="submit" disabled={pending} className={btn.primary}>{pending ? "جارٍ الحفظ…" : "حفظ"}</button>
     </form>
   );
 }

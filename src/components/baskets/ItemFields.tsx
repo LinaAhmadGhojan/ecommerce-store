@@ -6,7 +6,7 @@ import { inputCls } from "@/components/ui/form";
 import { compressInputFile } from "@/lib/compress-image";
 
 /**
- * حقول قطعة واحدة: صورة (من الكاميرا أو المعرض)، سعر الزبونة بالليرة، الكمية، المقاس،
+ * حقول قطعة واحدة: الصورة هي الأساس؛ السعر اختياري (أو مبلغ كلي للزبونة)، الكمية،
  * وتكلفة الشراء من شي إن بالدرهم (اختيارية — لحساب الطلبية والربح فقط).
  * prefix = "items[0]" للنموذج المتعدد، أو "" لقطعة مفردة.
  */
@@ -47,26 +47,22 @@ export function ItemFields({ prefix, index }: { prefix: string; index: number })
         />
       </label>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <div className="col-span-2 sm:col-span-1">
-          <label htmlFor={id("price")} className="sr-only">سعر الزبونة بالليرة</label>
-          <input id={id("price")} name={n("price_syp")} inputMode="numeric" required placeholder="السعر ل.س" className={inputCls} />
+          <label htmlFor={id("price")} className="sr-only">السعر بالليرة (اختياري)</label>
+          <input id={id("price")} name={n("price_syp")} inputMode="numeric" placeholder="السعر ل.س (اختياري)" className={inputCls} />
         </div>
         <div>
           <label htmlFor={id("qty")} className="sr-only">الكمية</label>
           <input id={id("qty")} name={n("quantity")} type="number" inputMode="numeric" min={1} defaultValue={1} placeholder="الكمية" className={inputCls} />
         </div>
         <div>
-          <label htmlFor={id("size")} className="sr-only">المقاس</label>
-          <input id={id("size")} name={n("size")} placeholder="المقاس" className={inputCls} />
-        </div>
-        <div className="col-span-2 sm:col-span-1">
           <label htmlFor={id("cost")} className="sr-only">التكلفة بالدرهم (اختياري)</label>
           <input id={id("cost")} name={n("price_aed")} type="number" inputMode="decimal" step="0.01" min={0} placeholder="تكلفة شي إن د.إ" className={inputCls} />
         </div>
-        <div className="col-span-2 sm:col-span-4">
+        <div className="col-span-2 sm:col-span-3">
           <label htmlFor={id("name")} className="sr-only">وصف (اختياري)</label>
-          <input id={id("name")} name={n("product_name")} placeholder="وصف القطعة (اختياري): فستان أسود…" className={inputCls} />
+          <input id={id("name")} name={n("product_name")} placeholder="وصف (اختياري)" className={inputCls} />
         </div>
       </div>
     </div>

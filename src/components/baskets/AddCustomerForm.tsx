@@ -178,6 +178,16 @@ export function AddCustomerForm({ basketId }: { basketId: number }) {
         </button>
       </fieldset>
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="agreed_total_syp">المبلغ الكلي ل.س (اختياري)</Label>
+          <input id="agreed_total_syp" name="agreed_total_syp" inputMode="numeric" placeholder="مثلاً 122000 — بدل أسعار القطع" className={inputCls} />
+        </div>
+        <div>
+          <Label htmlFor="pickup_location">مكان الاستلام (اختياري)</Label>
+          <input id="pickup_location" name="pickup_location" placeholder="انخل، دمشق، مكتب وصلة…" className={inputCls} />
+        </div>
+      </div>
       <div>
         <Label htmlFor="note">ملاحظة (اختياري)</Label>
         <input id="note" name="note" className={inputCls} />

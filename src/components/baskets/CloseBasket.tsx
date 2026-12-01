@@ -49,6 +49,9 @@ export function CloseBasket({ basketId, summary }: { basketId: number; summary: 
 
           {empty && <Warn>السلة فارغة — أضيفي زبونة وقطعاً أولاً.</Warn>}
           {noCartons && !empty && <Warn>أدخلي عدد الكراتين أولاً حتى يُحسب الشحن.</Warn>}
+          {summary.unpriced_items > 0 && (
+            <Warn soft>{summary.unpriced_items} صورة بلا سعر — حطّي مبلغ الزبونة الكلي أو سعر القطعة قبل التسكير حتى تكون المبالغ صحيحة.</Warn>
+          )}
           {summary.customers_without_deposit > 0 && (
             <Warn soft>{summary.customers_without_deposit} زبونة بلا عربون. يمكنك التسكير، لكن تأكدي من الاتفاق معهن.</Warn>
           )}

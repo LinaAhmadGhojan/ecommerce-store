@@ -40,6 +40,7 @@ export type BasketSummary = {
   margin_syp: number | null;
   customers_without_deposit: number;
   deposit_percent: number;
+  unpriced_items: number;
 };
 
 export type BasketItem = {
@@ -69,6 +70,9 @@ export type BasketCustomer = {
   pending_syp: number;
   balance_syp: number;
   deposit_required_syp: number;
+  unpriced_items: number;
+  agreed_total_syp: number | null;
+  pickup_location: string | null;
   items: BasketItem[];
   payments: { id: number; amount_syp: number; method: string; status: string; note: string | null; at: string | null }[];
 };

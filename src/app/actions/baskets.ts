@@ -83,7 +83,8 @@ function toMultipart(form: FormData): FormData {
   for (const [k, v] of form.entries()) {
     if (v instanceof File && v.size === 0) continue; // حقل صورة فارغ
     if (typeof v === "string" && v.trim() === "") continue;
-    out.append(k, typeof v === "string" && k.endsWith("price_syp]") || k === "price_syp" ? String(v).replace(/[^\d.]/g, "") : v);
+    const money = typeof v === "string" && (k.endsWith("price_syp]") || k === "price_syp" || k === "agreed_total_syp");
+    out.append(k, money ? String(v).replace(/[^\d.]/g, "") : v);
   }
   return out;
 }
@@ -96,6 +97,19 @@ export async function addCustomer(basketId: number, _s: ActionResult, form: Form
 export async function addItem(basketId: number, requestId: number, _s: ActionResult, form: FormData): Promise<ActionResult> {
   const out = toMultipart(form);
   return run(() => panelFetch(`${base(basketId)}/customers/${requestId}/items`, { method: "POST", body: out }), "تمت إضافة القطعة.");
+}
+
+/** المبلغ الكلي المتفق عليه ومكان الاستلام لزبونة في السلة (فارغ = بلا مبلغ كلي) */
+export async function updateCustomerTerms(basketId: number, requestId: number, _s: ActionResult, form: FormData): Promise<ActionResult> {
+  const total = String(form.get("agreed_total_syp") ?? "").replace(/[^\d]/g, "");
+  return run(
+    () =>
+      panelFetch(`${base(basketId)}/customers/${requestId}`, {
+        method: "PATCH",
+        body: { agreed_total_syp: total ? Number(total) : null, pickup_location: String(form.get("pickup_location") ?? "").trim() || null },
+      }),
+    "تم الحفظ وإعادة الحساب.",
+  );
 }
 
 export async function removeItem(basketId: number, itemId: number): Promise<ActionResult> {
