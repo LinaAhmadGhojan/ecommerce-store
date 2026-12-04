@@ -98,7 +98,6 @@
         <td style="width:55%; vertical-align:top; background:{{ $soft }}; padding:1.5mm 2mm; border-radius:2mm;">
             <div>
                 <table style="width:100%;">
-                    <tr><td>إجمالي عدد القطع:</td><td style="text-align:left;" class="num">{{ $total }}</td></tr>
                     <tr><td>المجموع:</td><td style="text-align:left;" class="num">{{ $n($before) }}</td></tr>
                     @if ($r['deduct'] > 0)
                         <tr><td>خصم {{ $lost }} قطعة ناقصة/تالفة:</td><td style="text-align:left;" class="num">− {{ $n($r['deduct']) }}</td></tr>
@@ -126,36 +125,31 @@
     </tr>
 </table>
 
-{{-- القطع: الجدول بيكمل لحاله عالصفحات الجاية (العناوين بتتكرر) --}}
-<table class="grid" style="width:100%; margin-top:2mm; border:0.2mm solid {{ $line }};" repeat_header="1">
-    <thead>
-        <tr><th colspan="7" style="text-align:right; background:#fff; font-size:6.5pt;">قطع الطلب <span class="num"><bdo dir="ltr">{{ $code }}</bdo></span> · {{ $r['name'] }} · {{ $total }} قطعة</th></tr>
-        <tr>
-            <th style="width:7mm;">#</th>
-            <th style="text-align:right;">القطعة</th>
-            <th>اللون</th>
-            <th>المقاس</th>
-            <th style="width:6mm;">العدد</th>
-            <th>الحالة</th>
-            <th>السعر</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach ($items as $it)
-            <tr>
-                <td class="num" style="text-align:center; font-size:6pt;">{{ $it['no'] }}</td>
-                <td>{{ \Illuminate\Support\Str::limit($it['name'], 24) }}</td>
-                <td style="text-align:center;">{{ $it['color'] ?: '—' }}</td>
-                <td style="text-align:center;" class="num">{{ $it['size'] ?: '—' }}</td>
-                <td style="text-align:center;" class="num">{{ $it['qty'] }}</td>
-                <td style="text-align:center; {{ in_array($it['status'], ['missing', 'damaged'], true) ? 'font-weight:bold;' : '' }}">{{ $status[$it['status']] ?? '—' }}</td>
-                <td style="text-align:center;" class="num">{{ $it['price'] ? $n($it['price']) : '—' }}</td>
-            </tr>
-        @endforeach
-    </tbody>
+{{-- القطع: العدد بس (تفاصيل القطع بالفاتورة) --}}
+@php
+    $found = $items->where('status', 'found')->sum('qty');
+    $missingN = $items->where('status', 'missing')->sum('qty');
+    $damagedN = $items->where('status', 'damaged')->sum('qty');
+@endphp
+<table style="width:100%; margin-top:2mm; border:0.3mm solid {{ $line }}; border-radius:2mm;">
+    <tr>
+        <td style="padding:2mm 3mm; width:40%;">
+            <div class="lbl">عدد القطع</div>
+            <div style="font-family:cairoblack; font-size:20pt; line-height:1.1;" class="num">{{ $total }}</div>
+        </td>
+        <td style="padding:2mm 3mm; border-right:0.2mm solid {{ $line }};">
+            @if ($found || $missingN || $damagedN)
+                <div>وصلت: <b class="num">{{ $found }}</b></div>
+                @if ($missingN)<div>ناقصة: <b class="num">{{ $missingN }}</b></div>@endif
+                @if ($damagedN)<div>تالفة: <b class="num">{{ $damagedN }}</b></div>@endif
+            @else
+                <div class="lbl">تفاصيل القطع بالفاتورة المرفقة</div>
+            @endif
+        </td>
+    </tr>
 </table>
 
-<div style="border-top:0.3mm solid {{ $line }}; margin:2mm 0 1.5mm;"></div>
+<div style="border-top:0.3mm solid {{ $line }}; margin:2.5mm 0 1.5mm;"></div>
 
 {{-- الفوتر --}}
 <table style="width:100%;">
