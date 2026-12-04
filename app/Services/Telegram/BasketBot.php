@@ -233,6 +233,11 @@ class BasketBot
 
             return;
         }
+        if ($step === 'idle' && preg_match('/^(?:وصل|فاتورة|فاتوره)\s+(.+)$/u', $text, $m)) {
+            $this->sendLabel($chatId, trim($m[1]), 'receipt');
+
+            return;
+        }
         if ($step === 'idle' && preg_match('/^(?:ليبل|لابل|label)\s+(.+)$/iu', $text, $m)) {
             $this->sendLabel($chatId, trim($m[1]));
 
@@ -1805,8 +1810,9 @@ class BasketBot
             $caption = "🧾 <b>ورقة الفرز</b> · {$basket->title}\n{$s['customers']} زبونة · {$s['pieces']} قطعة\n"
                 ."المطلوب {$n($s['due_syp'])} · المدفوع {$n($s['paid_syp'])} · <b>الباقي {$n($s['balance_syp'])}</b> ل.س";
         } else {
-            $file = $export->labels($basket);
-            $caption = "🏷️ <b>ليبلات الزبائن</b> · {$basket->title}\nصفحة لكل زبونة (10×15 سم)\nلليبل زبونة وحدة اكتبي: <code>ليبل الاسم</code>";
+            // ليبل الشحن + وصل الزبونة لكل وحدة (صفحتين)، أبيض وأسود للطابعة الحرارية
+            $file = $export->receipts($basket, null, true);
+            $caption = "🏷️ <b>ليبلات ووصولات الزبائن</b> · {$basket->title}\nلكل زبونة: ليبل الشحن (برّا الطرد) + الوصل (جوّا الطرد) — 10×15 سم\nلوحدة بس: <code>ليبل الاسم</code> أو <code>وصل الاسم</code>";
         }
 
         try {
@@ -1816,7 +1822,7 @@ class BasketBot
         }
     }
 
-    private function sendLabel(int $chatId, string $name): void
+    private function sendLabel(int $chatId, string $name, string $kind = 'label'): void
     {
         $customerIds = app(CustomerFinder::class)->byName($name)->pluck('id');
         $pr = PurchaseRequest::whereIn('customer_id', $customerIds)->whereNotNull('procurement_batch_id')->latest('id')->first();
@@ -1826,9 +1832,11 @@ class BasketBot
             return;
         }
 
-        $file = app(BasketExport::class)->labels($pr->procurementBatch, $pr->id);
+        $file = $kind === 'receipt'
+            ? app(BasketExport::class)->receipts($pr->procurementBatch, $pr->id)
+            : app(BasketExport::class)->labels($pr->procurementBatch, $pr->id);
         try {
-            $this->tg->sendDocument($chatId, $file['path'], $file['name'], '🏷️ ليبل '.e($pr->customer?->name ?? $name));
+            $this->tg->sendDocument($chatId, $file['path'], $file['name'], ($kind === 'receipt' ? '🧾 وصل ' : '🏷️ ليبل ').e($pr->customer?->name ?? $name));
         } finally {
             @unlink($file['path']);
         }
