@@ -26,6 +26,7 @@ return [
         'delivery.manage'  => 'الشحن والتوصيل',
         'marketers.manage' => 'المسوّقون والعمولات',
         'fund.manage'      => 'الصندوق وأرشفة السلال',
+        'catalog.manage'   => 'المتجر والمنتجات',
         'reports.view'     => 'التقارير',
         'settings.manage'  => 'الإعدادات',
         'staff.manage'     => 'الموظفون والصلاحيات',
@@ -41,6 +42,7 @@ return [
             'express.manage',
             'customers.manage',
             'delivery.manage',
+            'catalog.manage',
         ],
 
         'accountant' => [

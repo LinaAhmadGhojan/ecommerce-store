@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\Admin\AlertController as V1AdminAlertController;
 use App\Http\Controllers\Api\V1\Admin\MarketerController as V1AdminMarketerController;
 use App\Http\Controllers\Api\V1\Admin\FundController as V1AdminFundController;
 use App\Http\Controllers\Api\V1\Admin\SortingController as V1AdminSortingController;
+use App\Http\Controllers\Api\V1\Admin\CatalogController as V1AdminCatalogController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as V1AdminSettingsController;
 use App\Http\Controllers\Api\V1\Admin\CustomerPaymentController as V1AdminCustomerPaymentController;
 use App\Http\Controllers\Api\V1\Admin\DeliveryBoardController as V1AdminDeliveryBoardController;
@@ -239,6 +240,25 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             // جرس اللوحة (D8) — كل موظفة ترى إشعارات أقسامها فقط
             Route::get('/alerts', [V1AdminAlertController::class, 'index'])->name('alerts.index');
             Route::post('/alerts/read', [V1AdminAlertController::class, 'read'])->name('alerts.read');
+
+            // متجر وصلة: المنتجات والتصنيفات والماركات والمتاجر
+            Route::middleware('can:catalog.manage')->prefix('catalog')->name('catalog.')->group(function () {
+                Route::get('/products', [V1AdminCatalogController::class, 'index'])->name('products.index');
+                Route::get('/options', [V1AdminCatalogController::class, 'options'])->name('options');
+                Route::post('/products', [V1AdminCatalogController::class, 'store'])->name('products.store');
+                Route::get('/products/{product}', [V1AdminCatalogController::class, 'show'])->whereNumber('product')->name('products.show');
+                Route::patch('/products/{product}', [V1AdminCatalogController::class, 'update'])->whereNumber('product')->name('products.update');
+                Route::delete('/products/{product}', [V1AdminCatalogController::class, 'destroy'])->whereNumber('product')->name('products.destroy');
+                Route::post('/products/{product}/colors', [V1AdminCatalogController::class, 'saveColor'])->whereNumber('product')->name('colors.save');
+                Route::delete('/products/{product}/colors/{key}', [V1AdminCatalogController::class, 'deleteColor'])->whereNumber('product')->name('colors.delete');
+                Route::patch('/variants/{variant}/stock', [V1AdminCatalogController::class, 'stock'])->whereNumber('variant')->name('variants.stock');
+                Route::get('/taxonomy', [V1AdminCatalogController::class, 'taxonomy'])->name('taxonomy');
+                Route::post('/categories', [V1AdminCatalogController::class, 'saveCategory'])->name('categories.store');
+                Route::patch('/categories/{category}', [V1AdminCatalogController::class, 'saveCategory'])->whereNumber('category')->name('categories.update');
+                Route::post('/brands', [V1AdminCatalogController::class, 'saveBrand'])->name('brands.store');
+                Route::patch('/brands/{brand}', [V1AdminCatalogController::class, 'saveBrand'])->whereNumber('brand')->name('brands.update');
+                Route::patch('/vendors/{vendor}', [V1AdminCatalogController::class, 'saveVendor'])->whereNumber('vendor')->name('vendors.update');
+            });
 
             // صندوق وصلة وأرشفة السلال (للمديرة)
             Route::middleware('can:fund.manage')->name('fund.')->group(function () {
