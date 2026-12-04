@@ -279,19 +279,19 @@ class BasketController extends Controller
     {
         $customer = $request->integer('customer') ?: null;
 
-        return $this->download($export->labels($basket, $customer, $request->boolean('color')));
+        return $this->download($export->labels($basket, $customer, ! $request->boolean('bw')));
     }
 
     /** GET /baskets/{basket}/export/receipts?customer= — وصل الزبونة (جوّا الطرد) */
     public function exportReceipts(Request $request, ProcurementBatch $basket, BasketExport $export): BinaryFileResponse
     {
-        return $this->download($export->receipts($basket, $request->integer('customer') ?: null, false, $request->boolean('color')));
+        return $this->download($export->receipts($basket, $request->integer('customer') ?: null, false, ! $request->boolean('bw')));
     }
 
     /** GET /baskets/{basket}/export/parcels?customer= — ليبل الشحن + الوصل لكل زبونة */
     public function exportParcels(Request $request, ProcurementBatch $basket, BasketExport $export): BinaryFileResponse
     {
-        return $this->download($export->receipts($basket, $request->integer('customer') ?: null, true, $request->boolean('color')));
+        return $this->download($export->receipts($basket, $request->integer('customer') ?: null, true, ! $request->boolean('bw')));
     }
 
     private function download(array $file): BinaryFileResponse
