@@ -31,6 +31,8 @@ class PurchaseRequestItem extends Model
     ];
 
     protected $casts = [
+        'sorted_at' => 'datetime',
+        'sort_deduct_syp' => 'integer',
         'variant_data' => 'array',
         'quantity' => 'integer',
         'price_aed' => 'float',
@@ -39,6 +41,14 @@ class PurchaseRequestItem extends Model
         'final_price' => 'float',
         'final_price_syp' => 'float',
     ];
+
+    public const SORT_PENDING = 'pending';
+
+    public const SORT_FOUND = 'found';
+
+    public const SORT_MISSING = 'missing';
+
+    public const SORT_DAMAGED = 'damaged';
 
     public const KIND_PRODUCT = 'product';
 

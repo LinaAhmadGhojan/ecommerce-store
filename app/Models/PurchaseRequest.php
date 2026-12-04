@@ -68,6 +68,7 @@ class PurchaseRequest extends Model
 
     protected $casts = [
         'quoted_at' => 'datetime',
+        'packed_at' => 'datetime',
         'customer_approved_at' => 'datetime',
         'exchange_rate' => 'float',
     ];

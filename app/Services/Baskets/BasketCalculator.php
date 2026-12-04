@@ -49,7 +49,7 @@ class BasketCalculator
         $sharePerPiece = $pieces > 0 ? $shippingAed / $pieces : 0.0;
 
         $customers = [];
-        $dueTotal = $paidTotal = $balanceTotal = 0;
+        $dueTotal = $paidTotal = $balanceTotal = $deductTotal = $creditTotal = 0;
         $withoutDeposit = 0;
         $depositPercent = app(\App\Services\Admin\PanelSettings::class)->depositPercent();
         $unpriced = 0;
@@ -88,9 +88,16 @@ class BasketCalculator
                 $customerSyp = (int) round((float) $pr->agreed_total_syp);
             }
 
+            // الفرز: قطع ناقصة أو تالفة بتنخصم من مبلغها (PRC-07)
+            $deduct = (int) $pr->items->whereIn('sort_status', ['missing', 'damaged'])->sum('sort_deduct_syp');
+            $customerSyp = max($customerSyp - $deduct, 0);
+
             $paid = (int) round((float) $pr->payments->where('status', PurchaseRequestPayment::STATUS_CONFIRMED)->sum('amount_syp'));
             $pending = (int) round((float) $pr->payments->where('status', PurchaseRequestPayment::STATUS_SUBMITTED)->sum('amount_syp'));
             $balance = max($customerSyp - $paid, 0);
+            $credit = max($paid - $customerSyp, 0);   // دفعت أكتر من مبلغها (بعد خصم الناقص) = إلها
+            $deductTotal += $deduct;
+            $creditTotal += $credit;
 
             $dueTotal += $customerSyp;
             $paidTotal += $paid;
@@ -108,6 +115,8 @@ class BasketCalculator
                 'paid_syp' => $paid,
                 'pending_syp' => $pending,
                 'balance_syp' => $balance,
+                'deduct_syp' => $deduct,
+                'credit_syp' => $credit,
                 'deposit_required_syp' => $depositRequired,
                 'unpriced_items' => $customerUnpriced,
                 'lines' => $lines,
@@ -135,6 +144,8 @@ class BasketCalculator
                 'due_syp' => $dueTotal,                            // المطلوب من الزبائن
                 'paid_syp' => $paidTotal,
                 'balance_syp' => $balanceTotal,
+                'deduct_syp' => $deductTotal,
+                'credit_syp' => $creditTotal,
                 'cost_complete' => $costComplete,                  // هل أُدخلت تكلفة كل القطع بالدرهم؟
                 'margin_syp' => $costComplete && $pieces > 0 ? $dueTotal - (int) round($totalAed * $rate) : null,
                 'customers_without_deposit' => $withoutDeposit,   // دفعن أقل من نسبة العربون

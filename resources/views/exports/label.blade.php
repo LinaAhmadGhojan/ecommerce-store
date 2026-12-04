@@ -21,7 +21,9 @@
         ['الاسم', $r['name'], false],
         ['الهاتف', $r['phone'], true],
         ['الاستلام', $r['pickup'], false],
-        ['القطع', $r['pieces'].' قطعة', false],
+        ($r['carrier'] || $r['waybill'])
+            ? ['الشحن', trim(($r['carrier'] ?? '').($r['waybill'] ? ' · '.$r['waybill'] : ''), ' ·'), false]
+            : ['القطع', $r['pieces'].' قطعة', false],
         ['ملاحظات', $r['note'], false],
     ];
     $abs = fn ($x, $y, $w, $h) => "position:absolute;left:{$mm($x)};top:{$mm($y)};width:{$mm($w)};height:{$mm($h)};";
@@ -69,7 +71,13 @@
 {{-- الفوتر --}}
 <div style="{{ $abs(30, 940, 752, 248) }} background: #016D77; border-radius: {{ $mm(26) }};"></div>
 <div style="{{ $abs(62, 970, 188, 188) }} background: #fff; border-radius: {{ $mm(16) }};"></div>
-<div style="{{ $abs(74, 982, 164, 164) }}"><img src="{{ $uri($qrSvg) }}" style="width: {{ $mm(164) }}; height: {{ $mm(164) }};"></div>
+@if ($r['parcel_code'])
+    {{-- رمز الطرد: بيمسحه المندوب والمستودع --}}
+    <div style="{{ $abs(70, 974, 172, 150) }} text-align: center;"><barcode code="{{ $r['parcel_code'] }}" type="QR" size="1.05" error="M" disableborder="1" /></div>
+    <div style="{{ $abs(62, 1124, 188, 30) }} text-align: center; font-family: mont; font-size: {{ $pt(19) }}; color: #013E45;"><bdo dir="ltr">{{ $r['parcel_code'] }}</bdo></div>
+@else
+    <div style="{{ $abs(74, 982, 164, 164) }}"><img src="{{ $uri($qrSvg) }}" style="width: {{ $mm(164) }}; height: {{ $mm(164) }};"></div>
+@endif
 <div style="{{ $abs(270, 985, 480, 60) }} text-align: right; color: #fff; font-family: cairoblack; font-size: {{ $pt(44) }};">شكراً لثقتك بوصلة</div>
 <div style="{{ $abs(270, 1045, 480, 42) }} text-align: right; color: #fff; font-weight: bold; font-size: {{ $pt(27) }};">صوّري طلبك وعملي منشن</div>
 <div style="{{ $abs(270, 1088, 480, 40) }} text-align: right; color: #fff; font-size: {{ $pt(28) }};" class="num"><bdo dir="ltr">@wasla.store.sy</bdo></div>
