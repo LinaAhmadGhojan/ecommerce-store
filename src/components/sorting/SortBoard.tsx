@@ -138,9 +138,10 @@ function CustomerSort({ basketId, c }: { basketId: number; c: SortCustomer }) {
 
         {packed ? (
           <div className="flex flex-wrap items-center gap-2">
-            <a href={`/api/baskets/${basketId}/export/labels?customer=${c.id}`} className={btn.primary}>
-              <Printer className="h-5 w-5" aria-hidden="true" /> طباعة الليبل
+            <a href={`/api/baskets/${basketId}/export/parcels?customer=${c.id}`} className={btn.primary}>
+              <Printer className="h-5 w-5" aria-hidden="true" /> ليبل + وصل
             </a>
+            <a href={`/api/baskets/${basketId}/export/receipts?customer=${c.id}`} className={btn.ghost}>الوصل بس</a>
             <span className="text-sm text-muted">
               الطرد <b dir="ltr" className="font-mono">{c.parcel_code}</b>
               {(c.carrier || c.waybill) && <> · {c.carrier} {c.waybill && <span dir="ltr">#{c.waybill}</span>}</>}

@@ -7,7 +7,7 @@ import { getSessionToken } from "@/lib/session";
  */
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/baskets/[id]/export/[kind]">) {
   const { id, kind } = await ctx.params;
-  if (!/^\d+$/.test(id) || !["sheet", "labels"].includes(kind)) {
+  if (!/^\d+$/.test(id) || !["sheet", "labels", "receipts", "parcels"].includes(kind)) {
     return NextResponse.json({ message: "رابط غير صحيح." }, { status: 404 });
   }
 
@@ -16,7 +16,10 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/baskets/[id]
   if (!token || !base) return NextResponse.redirect(new URL("/login", req.url));
 
   const customer = req.nextUrl.searchParams.get("customer");
-  const qs = customer && /^\d+$/.test(customer) ? `?customer=${customer}` : "";
+  const params = new URLSearchParams();
+  if (customer && /^\d+$/.test(customer)) params.set("customer", customer);
+  if (req.nextUrl.searchParams.get("color") === "1") params.set("color", "1");
+  const qs = params.size ? `?${params}` : "";
 
   let res: Response;
   try {

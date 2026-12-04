@@ -62,6 +62,12 @@ export function CustomerCard({ basketId, c, open: basketOpen }: { basketId: numb
             <Tag className="h-4 w-4" aria-hidden="true" />
             ليبل {c.customer.name ?? ""}
           </a>
+          <a
+            href={`/api/baskets/${basketId}/export/receipts?customer=${c.id}`}
+            className="ms-2 inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-sm font-bold text-brand-700 hover:bg-brand-50 dark:text-brand-100"
+          >
+            وصل
+          </a>
 
           {/* القطع */}
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">

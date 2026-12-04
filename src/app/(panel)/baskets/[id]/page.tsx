@@ -130,11 +130,11 @@ async function BasketView({ id }: { id: number }) {
                   ورقة الفرز
                 </a>
                 <a
-                  href={`/api/baskets/${b.id}/export/labels`}
+                  href={`/api/baskets/${b.id}/export/parcels`}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-bold text-brand-700 hover:bg-brand-50 dark:text-brand-100"
                 >
                   <Tags className="h-4 w-4" aria-hidden="true" />
-                  ليبلات الكل
+                  ليبل + وصل للكل
                 </a>
               </div>
             )}
