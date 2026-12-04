@@ -465,8 +465,8 @@ class TelegramBasketBotTest extends TestCase
 
         $this->say(BasketBot::BTN_SUMMARY);
         $text = $this->lastText();
-        $this->assertStringContainsString('ملخص اليوم', $text);
-        $this->assertStringContainsString('باقٍ على الزبائن', $text);   // المديرة ترى المال
+        $this->assertStringContainsString('لوحة وصلة', $text);
+        $this->assertStringContainsString('على الزبائن', $text);   // المديرة ترى المال
         $this->assertStringContainsString('100,000', $text);
     }
 
@@ -683,5 +683,42 @@ class TelegramBasketBotTest extends TestCase
         $entry = app(\App\Services\Baskets\FundService::class)->deposit(1000, null, $this->staff('admin'));
         $this->expectException(\LogicException::class);
         $entry->delete();
+    }
+
+    // ── لوحة البوت ────────────────────────────────────
+
+    public function test_dashboard_shows_shipping_owing_and_fund(): void
+    {
+        $this->staff('admin');
+        $this->photo("الاسم لمى\nالسعر 500 الف\nالعربون 100 الف");
+        $basket = ProcurementBatch::first();
+        app(\App\Services\Baskets\BasketService::class)->update($basket, ['cartons_count' => 1]);
+        app(\App\Services\Baskets\BasketService::class)->close($basket->fresh(), User::first());
+        $this->photo("الاسم ريم\nالسعر 50 الف");
+
+        $this->say(BasketBot::BTN_SUMMARY);
+        $text = $this->lastText();
+        $this->assertStringContainsString('بالشحن: <b>1</b>', $text);
+        $this->assertStringContainsString('450,000', $text);          // الباقي على الزبائن 400 + 50
+        $this->assertStringContainsString('الصندوق', $text);
+
+        $this->say(BasketBot::BTN_OWING);
+        $this->assertStringContainsString('1. <b>لمى</b> — 400,000', $this->lastText());
+
+        $this->say(BasketBot::BTN_SHIPPING);
+        $this->assertStringContainsString($basket->title, $this->lastText());
+    }
+
+    public function test_dashboard_hides_money_from_staff(): void
+    {
+        $this->staff();
+        $this->photo("الاسم لمى\nالسعر 500 الف");
+
+        $this->say(BasketBot::BTN_SUMMARY);
+        $this->assertStringNotContainsString('على الزبائن', $this->lastText());
+        $this->assertStringNotContainsString('الصندوق', $this->lastText());
+
+        $this->say(BasketBot::BTN_OWING);
+        $this->assertStringContainsString('للمديرة', $this->lastText());
     }
 }
