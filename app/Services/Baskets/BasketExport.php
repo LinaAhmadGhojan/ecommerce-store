@@ -44,7 +44,7 @@ class BasketExport
     }
 
     /** @return array{path:string,name:string} */
-    public function labels(ProcurementBatch $basket, ?int $purchaseRequestId = null, bool $color = false): array
+    public function labels(ProcurementBatch $basket, ?int $purchaseRequestId = null, bool $color = true): array
     {
         [$basket, , $rows] = $this->data($basket);
         if ($purchaseRequestId) {
@@ -52,7 +52,7 @@ class BasketExport
         }
         abort_if($rows === [], 404, 'ما في زبائن بهذه السلة.');
 
-        $pdf = $this->mpdf(['format' => [100, 150], 'margin_left' => 4, 'margin_right' => 4, 'margin_top' => 4, 'margin_bottom' => 3]);
+        $pdf = $this->mpdf(['format' => [100, 150], 'margin_left' => 0, 'margin_right' => 0, 'margin_top' => 0, 'margin_bottom' => 0]);
         $date = now()->format('Y/n/j');
         foreach ($rows as $i => $row) {
             if ($i > 0) {
@@ -74,7 +74,7 @@ class BasketExport
      *
      * @return array{path:string,name:string}
      */
-    public function receipts(ProcurementBatch $basket, ?int $purchaseRequestId = null, bool $withLabel = false, bool $color = false): array
+    public function receipts(ProcurementBatch $basket, ?int $purchaseRequestId = null, bool $withLabel = false, bool $color = true): array
     {
         [$basket, , $rows] = $this->data($basket);
         if ($purchaseRequestId) {
