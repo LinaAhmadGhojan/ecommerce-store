@@ -84,6 +84,9 @@ return [
         'eta_spread_days' => 2,            // الموعد يُعرض كمدى: من … إلى (+2 يوم)
     ],
 
+    // تصميم ليبل الشحن: exports.label (ليبل شحن عربي — الأساسي) أو exports.label-classic (متل مولّد الليبل)
+    'label_view' => env('WASLA_LABEL_VIEW', 'exports.label'),
+
     // نسبة صندوق وصلة من ربح كل سلة (تُقترح وقت الأرشفة وتأكدها المديرة)
     'fund_percent' => (int) env('WASLA_FUND_PERCENT', 10),
 
