@@ -14,6 +14,7 @@ export type Permission =
   | "payments.manage"
   | "delivery.manage"
   | "marketers.manage"
+  | "fund.manage"
   | "reports.view"
   | "settings.manage"
   | "staff.manage";

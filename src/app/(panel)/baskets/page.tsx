@@ -136,7 +136,7 @@ function StatusChip({ b }: { b: BasketListItem }) {
         b.is_open ? "bg-gold-100 text-gold-600" : "bg-brand-100 text-brand-800"
       }`}
     >
-      {b.is_open ? "مفتوحة" : b.status_label}
+      {b.is_open ? "مفتوحة" : b.archived_at ? "مؤرشفة" : b.status_label}
     </span>
   );
 }

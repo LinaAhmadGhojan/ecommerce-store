@@ -7,10 +7,11 @@ import { CartonsForm } from "@/components/baskets/CartonsForm";
 import { CloseBasket } from "@/components/baskets/CloseBasket";
 import { CustomerCard } from "@/components/baskets/CustomerCard";
 import { StagePanel } from "@/components/baskets/StagePanel";
+import { ArchivePanel, type ArchivePreview } from "@/components/fund/FundForms";
 import { StatCard } from "@/components/ui/StatCard";
 import { ApiError, mediaUrl } from "@/lib/api";
 import type { BasketDetail } from "@/lib/baskets";
-import { panelFetch } from "@/lib/dal";
+import { getCurrentUser, panelFetch } from "@/lib/dal";
 import { formatAed, formatDay, formatNumber, formatSyp } from "@/lib/format";
 
 export const metadata = { title: "السلة" };
@@ -40,6 +41,11 @@ async function BasketView({ id }: { id: number }) {
 
   const { basket: b, summary: s } = d;
 
+  // الأرشفة والربح: للمديرة، وبس بعد التسكير
+  const me = await getCurrentUser();
+  const canFund = !!me?.permissions.includes("fund.manage");
+  const archive = canFund && !b.is_open ? await panelFetch<ArchivePreview>(`/v1/admin/baskets/${b.id}/archive`).catch(() => null) : null;
+
   return (
     <>
       <Link href="/baskets" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-600">
@@ -55,7 +61,7 @@ async function BasketView({ id }: { id: number }) {
           </p>
           <p className="mt-1">
             <span className={`rounded-full px-2 py-1 text-xs font-bold ${b.is_open ? "bg-gold-100 text-gold-600" : "bg-brand-100 text-brand-800"}`}>
-              {b.is_open ? "مفتوحة" : `${b.status_label}${b.closed_by ? ` · ${b.closed_by}` : ""}`}
+              {b.is_open ? "مفتوحة" : b.archived_at ? "مؤرشفة 🗄️" : `${b.status_label}${b.closed_by ? ` · ${b.closed_by}` : ""}`}
             </span>
             {b.is_overdue && (
               <span className="ms-2 inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-1 text-xs font-bold text-red-700">
@@ -142,6 +148,11 @@ async function BasketView({ id }: { id: number }) {
         <aside className="space-y-4">
           <CartonsForm basketId={b.id} summary={s} locked={!b.is_open} />
           {!b.is_open && <StagePanel d={d} />}
+          {archive && (
+            <div id="archive">
+              <ArchivePanel basketId={b.id} p={archive} />
+            </div>
+          )}
           <p className="rounded-2xl border border-border bg-surface p-4 text-xs leading-6 text-muted">
             كل شيء مع الزبائن بالليرة: سعر القطعة كما اتُّفق معها، والدفعات والباقي. الدرهم لتكلفة الشراء من شي إن فقط (القطع + الشحن
             {" "}× سعر الصرف {formatNumber(b.exchange_rate)})، ومنه يُحسب ربح وصلة.

@@ -16,6 +16,8 @@ export type BasketRow = {
   eta_to: string | null;
   eta_note: string | null;
   closed_at: string | null;
+  archived_at: string | null;
+  profit_syp: number | null;
 };
 
 export type BasketListItem = BasketRow & {

@@ -1,6 +1,7 @@
 import {
   Banknote,
   HeartHandshake,
+  PiggyBank,
   LayoutDashboard,
   PackageSearch,
   Settings,
@@ -29,6 +30,7 @@ export const NAV: NavItem[] = [
   { href: "/customers", label: "الزبائن", icon: Users, permission: "customers.manage", phase: "D6" },
   { href: "/payments", label: "المدفوعات", icon: Banknote, permission: "payments.manage", phase: "D6" },
   { href: "/marketers", label: "المسوّقات", icon: HeartHandshake, permission: "marketers.manage", phase: "D6" },
+  { href: "/fund", label: "الصندوق", icon: PiggyBank, permission: "fund.manage" },
   { href: "/delivery", label: "التوصيل", icon: Truck, permission: "delivery.manage", phase: "D5" },
   { href: "/settings", label: "الإعدادات", icon: Settings, permission: "settings.manage", phase: "D7" },
 ];
