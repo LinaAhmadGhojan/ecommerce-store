@@ -58,6 +58,18 @@ class AppServiceProvider extends ServiceProvider
             return url('/reset-password?token='.$token.'&email='.urlencode($notifiable->getEmailForPasswordReset()));
         });
 
+        // إيصال جديد من زبونة ← البوت (تأكيد/رفض بضغطة) — بعد حفظ المعاملة
+        \App\Models\PurchaseRequestPayment::created(function (\App\Models\PurchaseRequestPayment $p) {
+            if ($p->status === \App\Models\PurchaseRequestPayment::STATUS_SUBMITTED) {
+                \Illuminate\Support\Facades\DB::afterCommit(fn () => app(\App\Services\Telegram\ReceiptNotifier::class)->linkPayment($p));
+            }
+        });
+        \App\Models\Payment::saved(function (\App\Models\Payment $p) {
+            if ($p->status === 'pending' && $p->receipt_path && $p->wasChanged('receipt_path') || ($p->wasRecentlyCreated && $p->status === 'pending' && $p->receipt_path)) {
+                \Illuminate\Support\Facades\DB::afterCommit(fn () => app(\App\Services\Telegram\ReceiptNotifier::class)->storePayment($p));
+            }
+        });
+
         $observer = CatalogCacheObserver::class;
         Product::observe($observer);
         ProductVariant::observe($observer);

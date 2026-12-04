@@ -37,6 +37,19 @@ class PanelSettings
         return config('telegram.team_chat_id') ? ['id' => config('telegram.team_chat_id'), 'title' => null] : null;
     }
 
+    /** النشر بقناة الفرز (المديرة وقّفته 4 كانون الأول 2026 — بيرجع بإعداد واحد) */
+    public function channelEnabled(): bool
+    {
+        return (bool) ($this->store->get('panel.telegram_channel_enabled') ?? true);
+    }
+
+    public function setChannelEnabled(bool $on): void
+    {
+        $all = $this->store->all();
+        data_set($all, 'panel.telegram_channel_enabled', $on);
+        $this->store->put($all);
+    }
+
     public function setTelegramChannel(int|string $id, ?string $title): void
     {
         $all = $this->store->all();

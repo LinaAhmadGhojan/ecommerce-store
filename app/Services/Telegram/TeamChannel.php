@@ -21,7 +21,8 @@ class TeamChannel
 
     public function enabled(): bool
     {
-        return $this->tg->configured() && $this->chatId() !== null;
+        return $this->tg->configured() && $this->chatId() !== null
+            && app(\App\Services\Admin\PanelSettings::class)->channelEnabled();
     }
 
     /** القناة المربوطة من البوت أولاً، ثم .env */

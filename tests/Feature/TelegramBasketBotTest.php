@@ -783,4 +783,100 @@ class TelegramBasketBotTest extends TestCase
         $this->say(BasketBot::BTN_STAGE);
         $this->assertStringContainsString('ما في سلال مسكّرة', $this->lastText());
     }
+
+    // ── إيصالات الزبائن وتسجيل الدفعات ────────────────────
+
+    private function submittedPayment(): \App\Models\PurchaseRequestPayment
+    {
+        $this->photo("الاسم لمى\nالسعر 300 الف");
+        $pr = PurchaseRequest::first();
+
+        return \App\Models\PurchaseRequestPayment::create([
+            'purchase_request_id' => $pr->id, 'amount_syp' => 100000, 'method' => 'sham_cash',
+            'status' => \App\Models\PurchaseRequestPayment::STATUS_SUBMITTED, 'submitted_at' => now(),
+        ]);
+    }
+
+    private function tap(string $data, int $from = self::STAFF_TG): void
+    {
+        app(BasketBot::class)->handle(['update_id' => 9, 'callback_query' => [
+            'id' => 'cb-'.uniqid(), 'from' => ['id' => $from], 'data' => $data,
+            'message' => ['message_id' => 55, 'chat' => ['id' => $from, 'type' => 'private'], 'text' => 'دفعة بانتظار التأكيد'],
+        ]]);
+    }
+
+    public function test_new_receipt_is_sent_to_payment_staff_with_buttons(): void
+    {
+        $this->staff('admin');
+        $this->sent = [];
+        $p = $this->submittedPayment();
+
+        $msg = collect($this->sent)->first(fn ($r) => str_contains(json_encode($r['data'], JSON_UNESCAPED_UNICODE), 'بانتظار التأكيد'));
+        $this->assertNotNull($msg);
+        $this->assertStringContainsString("pay:c:link:{$p->id}", json_encode($msg['data']));
+    }
+
+    public function test_confirm_receipt_from_button(): void
+    {
+        $this->staff('admin');
+        $p = $this->submittedPayment();
+
+        $this->tap("pay:c:link:{$p->id}");
+        $this->assertSame('confirmed', $p->fresh()->status);
+        $this->assertStringContainsString('تأكدت', json_encode(end($this->sent)['data'], JSON_UNESCAPED_UNICODE));
+
+        $this->tap("pay:c:link:{$p->id}");   // ضغطة تانية: ما بتنعاد
+        $this->assertSame(1, AuditLog::where('action', 'telegram.payments.confirm')->count());
+    }
+
+    public function test_reject_receipt_asks_reason(): void
+    {
+        $this->staff('admin');
+        $p = $this->submittedPayment();
+
+        $this->tap("pay:r:link:{$p->id}");
+        $this->assertStringContainsString('سبب الرفض', $this->lastText());
+        $this->say('المبلغ ناقص');
+        $this->assertSame('rejected', $p->fresh()->status);
+        $this->assertStringContainsString('انرفضت', $this->lastText());
+    }
+
+    public function test_staff_without_payments_permission_cannot_confirm(): void
+    {
+        $this->staff();   // موظفة: بلا صلاحية مدفوعات
+        $p = $this->submittedPayment();
+        $this->tap("pay:c:link:{$p->id}");
+        $this->assertSame('submitted', $p->fresh()->status);
+    }
+
+    public function test_record_payment_by_text_with_confirmation(): void
+    {
+        $this->staff();
+        $this->photo("الاسم إسراء هلال\nالسعر ٥٠٠ الف");
+
+        $this->say('دفعة اسراء هلال ١٠٠ الف شام كاش');
+        $this->assertStringContainsString('100,000 ل.س</b> · شام كاش', $this->lastText());
+        $this->assertStringContainsString('بعد الدفعة: <b>400,000', $this->lastText());
+        $this->assertSame(0, \App\Models\PurchaseRequestPayment::count());
+
+        $this->say('✅ سجّلي الدفعة');
+        $p = \App\Models\PurchaseRequestPayment::first();
+        $this->assertSame('sham_cash', $p->method);
+        $this->assertEquals(100000, $p->amount_syp);
+        $this->assertStringContainsString('الباقي: <b>400,000', $this->lastText());
+
+        $this->say('دفعة حدا مو موجود 5 الف');
+        $this->assertStringContainsString('ما لقيت', $this->lastText());
+    }
+
+    public function test_channel_posting_can_be_turned_off(): void
+    {
+        $this->staff();
+        app(\App\Services\Admin\PanelSettings::class)->setChannelEnabled(false);
+        $this->sent = [];
+        $this->photo("الاسم ريم\nالسعر 50 الف");
+
+        $toChannel = collect($this->sent)->filter(fn ($r) => ($r['data']['chat_id'] ?? null) == '-1001');
+        $this->assertCount(0, $toChannel);
+    }
 }
