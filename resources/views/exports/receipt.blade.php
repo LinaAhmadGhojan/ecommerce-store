@@ -1,174 +1,104 @@
 @php
+    /*
+     * وصل الزبونة 100×150 مم (جوّا الطرد) — نفس أسلوب ليبل الشحن:
+     * شبكة بخطوط مستقيمة، المبالغ واضحة، والباقي بصندوق أسود. تفاصيل القطع بالفاتورة.
+     */
+    $bw = $bw ?? true;
     $n = fn ($v) => number_format((int) $v);
     $items = collect($r['items']);
     $total = $items->sum('qty');
-    $lost = $items->whereIn('status', ['missing', 'damaged'])->sum('qty');
-    $before = $r['due'] + $r['deduct'];   // المبلغ قبل خصم الناقص
-    $paid = collect($r['payments'])->sum('amount');
-
-    // أبيض وأسود للطابعة الحرارية (الأساس) — أو بلمسة فيروزي
-    $bw = $bw ?? true;
-    $ink = $bw ? '#000' : '#013E45';
-    $accent = $bw ? '#000' : '#016D77';
-    $soft = $bw ? '#F2F2F2' : '#EEF6F6';
-    $line = $bw ? '#000' : '#9FC3C6';
-    $status = ['found' => 'وصلت', 'missing' => 'ناقصة', 'damaged' => 'تالفة', 'pending' => '—'];
-
-    $bag = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="240 150 520 560"><path d="M385 300 C385 150 615 150 615 300" fill="none" stroke="'.$accent.'" stroke-width="46" stroke-linecap="round"/><path d="M315 285 H685 a36 36 0 0 1 36 33 L748 520 C752 560 735 590 700 600 H590 L500 700 L410 600 H300 C265 590 248 560 252 520 L279 318 a36 36 0 0 1 36 -33 Z" fill="'.$accent.'"/><path d="M408 445 L474 511 L598 377" fill="none" stroke="'.($bw ? '#fff' : '#FFC933').'" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    $svg = fn ($d) => 'data:image/svg+xml;base64,'.base64_encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="'.$accent.'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'.$d.'</svg>');
-    $icon = [
-        'user' => $svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'),
-        'pin' => $svg('<path d="M12 22s7-7 7-12a7 7 0 1 0-14 0c0 5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>'),
-        'cal' => $svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
-        'truck' => $svg('<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'),
-        'box' => $svg('<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/>'),
-    ];
+    $found = $items->where('status', 'found')->sum('qty');
+    $missing = $items->where('status', 'missing')->sum('qty');
+    $damaged = $items->where('status', 'damaged')->sum('qty');
+    $before = $r['due'] + $r['deduct'];
     $code = $r['parcel_code'] ?: 'W-'.$r['no'];
+    $brand = $bw ? '#000' : '#016D77';
+    $bag = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="240 150 520 560"><path d="M385 300 C385 150 615 150 615 300" fill="none" stroke="'.$brand.'" stroke-width="50" stroke-linecap="round"/><path d="M315 285 H685 a36 36 0 0 1 36 33 L748 520 C752 560 735 590 700 600 H590 L500 700 L410 600 H300 C265 590 248 560 252 520 L279 318 a36 36 0 0 1 36 -33 Z" fill="'.$brand.'"/><path d="M408 445 L474 511 L598 377" fill="none" stroke="#fff" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    $at = fn ($x, $y, $w, $h) => "position:absolute; left:{$x}mm; top:{$y}mm; width:{$w}mm; height:{$h}mm;";
+    $hr = fn ($y, $x = 4, $w = 92) => "position:absolute; left:{$x}mm; top:{$y}mm; width:{$w}mm; height:0.45mm; background:#000;";
+    $thin = fn ($y) => "position:absolute; left:6mm; top:{$y}mm; width:88mm; height:0.2mm; background:#000;";
+    $phone = $r['phone'] ? preg_replace('/^(\d{4})(\d{3})(\d+)$/', '$1 $2 $3', $r['phone']) : '—';
+
+    // سطور المبالغ (بالترتيب)
+    $lines = [['المبلغ', $n($before), false]];
+    if ($r['deduct'] > 0) {
+        $lines[] = ['خصم '.($missing + $damaged).' قطعة ناقصة/تالفة', '− '.$n($r['deduct']), false];
+    }
+    foreach (array_slice($r['payments'], -4) as $p) {
+        $lines[] = ['دفعة '.$p['date'].' · '.$p['method'], '− '.$n($p['amount']), true];
+    }
 @endphp
 <html dir="rtl"><head><style>
-    body { font-family: cairo; color: {{ $ink }}; font-size: 7pt; direction: rtl; line-height: 1.25; }
+    body { font-family: cairo; color: #000; }
+    div { direction: rtl; }
     .num { font-family: mont; }
-    table { border-collapse: collapse; }
-    .lbl { font-size: 6.2pt; color: {{ $bw ? '#333' : '#5A7275' }}; }
-    .card { background: {{ $soft }}; border-radius: 2mm; }
-    .grid td { border-bottom: 0.2mm solid {{ $line }}; padding: 0.5mm 0.8mm; font-size: 6.8pt; line-height: 1.15; }
-    .grid th { background: {{ $soft }}; padding: 1mm 0.8mm; font-size: 6.5pt; font-weight: bold; text-align: center; }
+    .cap { font-size: 6.5pt; }
 </style></head><body>
 
+<div style="{{ $at(4, 4, 92, 142) }} border: 0.6mm solid #000;"></div>
 
-{{-- الرأس: الهوية + رقم الطلب والتاريخ --}}
-<table style="width:100%;">
-    <tr>
-        <td style="width:50%; vertical-align:middle;">
-            <table><tr>
-                <td style="padding-left:1.5mm;"><img src="data:image/svg+xml;base64,{{ base64_encode($bag) }}" style="width:11mm; height:11mm;"></td>
-                <td>
-                    <div style="font-family:cairoblack; font-size:19pt; line-height:1;">وصلة</div>
-                    <div style="font-size:6pt;">من كل العالم لباب بيتك</div>
-                </td>
-            </tr></table>
-        </td>
-        <td style="width:50%; vertical-align:middle; border-right:0.3mm solid {{ $ink }}; padding-right:2.5mm;">
-            <div class="lbl">رقم الطلب:</div>
-            <div class="num" style="font-size:10.5pt; font-weight:bold;"><bdo dir="ltr">{{ $code }}</bdo></div>
-            <table style="margin-top:0.8mm;"><tr>
-                <td style="padding-left:1mm;"><img src="{{ $icon['cal'] }}" style="width:4mm; height:4mm;"></td>
-                <td><span class="lbl">تاريخ الطلب:</span> <span class="num"><bdo dir="ltr">{{ $date }}</bdo></span></td>
-            </tr></table>
-        </td>
-    </tr>
-</table>
+{{-- ١) الرأس --}}
+<div style="{{ $at(70, 6.5, 10, 10) }}"><img src="data:image/svg+xml;base64,{{ base64_encode($bag) }}" style="width:10mm; height:10mm;"></div>
+<div style="{{ $at(44, 5.5, 25, 9) }} text-align:right; font-family:cairoblack; font-size:19pt; line-height:1; color:{{ $brand }};">وصلة</div>
+<div style="{{ $at(44, 14, 25, 4) }} text-align:right;" class="cap">wasla.store.sy</div>
+<div style="{{ $at(6, 6, 36, 6) }} text-align:left; font-family:cairoblack; font-size:11pt;">وصل استلام</div>
+<div style="{{ $at(6, 12.5, 36, 5) }} text-align:left; font-size:8pt;" class="num"><bdo dir="ltr">{{ $date }}</bdo></div>
+<div style="{{ $hr(20) }}"></div>
 
-<div style="border-top:0.3mm solid {{ $line }}; margin:2mm 0;"></div>
+{{-- ٢) الزبونة --}}
+<div style="{{ $at(6, 22, 88, 4) }} text-align:right;" class="cap">الزبونة</div>
+<div style="{{ $at(6, 26, 88, 9) }} text-align:right; font-family:cairoblack; font-size:{{ mb_strlen($r['name']) > 20 ? 13 : 16 }}pt; line-height:1.1;">{{ $r['name'] }}</div>
+<div style="{{ $at(6, 35.5, 88, 6) }} text-align:right; font-size:10pt; font-weight:bold;"><span class="num"><bdo dir="ltr">{{ $phone }}</bdo></span>  ·  الاستلام: {{ $r['pickup'] ?: 'يُحدَّد بالاتصال' }}</div>
+<div style="{{ $at(6, 41.5, 88, 5) }} text-align:right; font-size:7.5pt;">
+    {{ $r['basket_title'] }} · طلب <span class="num"><bdo dir="ltr">{{ $code }}</bdo></span>
+    @if ($r['carrier'] || $r['waybill']) · {{ $r['carrier'] }} @if ($r['waybill'])<span class="num"><bdo dir="ltr">{{ $r['waybill'] }}</bdo></span>@endif @endif
+</div>
+<div style="{{ $hr(48) }}"></div>
 
-{{-- الزبونة + مكان التسليم --}}
-<table style="width:100%;">
-    <tr>
-        <td style="width:49%; vertical-align:top; background:{{ $soft }}; padding:1.8mm 2mm; border-radius:2mm;">
-            <table style="width:100%;"><tr>
-                <td style="font-family:cairoblack; font-size:8pt;">معلومات الزبونة</td>
-                <td style="text-align:left; width:6mm;"><img src="{{ $icon['user'] }}" style="width:4.5mm; height:4.5mm;"></td>
-            </tr></table>
-            <table style="width:100%; margin-top:1mm; border-top:0.2mm solid {{ $line }};">
-                <tr><td class="lbl" style="padding-top:0.8mm;">الاسم:</td></tr>
-                <tr><td style="font-weight:bold; font-size:8pt;">{{ $r['name'] }}</td></tr>
-                <tr><td class="lbl" style="padding-top:0.6mm;">رقم الهاتف:</td></tr>
-                <tr><td class="num" style="font-size:7.5pt;"><bdo dir="ltr">{{ $r['phone'] ?: '—' }}</bdo></td></tr>
-            </table>
-        </td>
-        <td style="width:2%;"></td>
-        <td style="width:49%; vertical-align:top; background:{{ $soft }}; padding:1.8mm 2mm; border-radius:2mm;">
-            <table style="width:100%;"><tr>
-                <td style="font-family:cairoblack; font-size:8pt;">مكان التسليم</td>
-                <td style="text-align:left; width:6mm;"><img src="{{ $icon['pin'] }}" style="width:4.5mm; height:4.5mm;"></td>
-            </tr></table>
-            <table style="width:100%; margin-top:1mm; border-top:0.2mm solid {{ $line }};">
-                <tr><td class="lbl" style="padding-top:0.8mm;">الاستلام:</td></tr>
-                <tr><td style="font-weight:bold; font-size:8pt;">{{ $r['pickup'] ?: 'يُحدَّد مع الزبونة' }}</td></tr>
-                <tr><td class="lbl" style="padding-top:0.6mm;">الشحن:</td></tr>
-                <tr><td style="font-size:7.5pt;">{{ $r['carrier'] ?: 'توصيل وصلة' }}@if ($r['waybill']) · <span class="num"><bdo dir="ltr">{{ $r['waybill'] }}</bdo></span>@endif</td></tr>
-            </table>
-        </td>
-    </tr>
-</table>
+{{-- ٣) القطع (العدد بس — التفاصيل بالفاتورة) --}}
+<div style="{{ $at(6, 50.5, 28, 22) }} border:0.6mm solid #000;"></div>
+<div style="{{ $at(7, 52.5, 26, 5) }} text-align:center;" class="cap">عدد القطع</div>
+<div style="{{ $at(7, 57, 26, 13) }} text-align:center; font-size:24pt; font-weight:bold;" class="num">{{ $total }}</div>
+<div style="{{ $at(37, 51.5, 57, 5) }} text-align:right;" class="cap">حالة القطع</div>
+@if ($found || $missing || $damaged)
+    <div style="{{ $at(37, 57, 57, 6) }} text-align:right; font-size:10pt;">وصلت: <b class="num">{{ $found }}</b></div>
+    <div style="{{ $at(37, 63, 57, 6) }} text-align:right; font-size:10pt;">
+        @if ($missing)ناقصة: <b class="num">{{ $missing }}</b>@endif
+        @if ($damaged) {{ $missing ? ' · ' : '' }}تالفة: <b class="num">{{ $damaged }}</b>@endif
+        @if (! $missing && ! $damaged)<span style="font-size:8pt;">كل القطع وصلت ✓</span>@endif
+    </div>
+@else
+    <div style="{{ $at(37, 57, 57, 12) }} text-align:right; font-size:8.5pt;">تفاصيل كل قطعة (اللون والمقاس والسعر) بالفاتورة المرفقة.</div>
+@endif
+<div style="{{ $hr(75) }}"></div>
 
-{{-- المجاميع + باركود الطرد --}}
-<table style="width:100%; margin-top:2mm;" autosize="1">
-    <tr>
-        <td style="width:55%; vertical-align:top; background:{{ $soft }}; padding:1.5mm 2mm; border-radius:2mm;">
-            <div>
-                <table style="width:100%;">
-                    <tr><td>المجموع:</td><td style="text-align:left;" class="num">{{ $n($before) }}</td></tr>
-                    @if ($r['deduct'] > 0)
-                        <tr><td>خصم {{ $lost }} قطعة ناقصة/تالفة:</td><td style="text-align:left;" class="num">− {{ $n($r['deduct']) }}</td></tr>
-                    @endif
-                    <tr><td>المدفوع:</td><td style="text-align:left;" class="num">− {{ $n($paid) }}</td></tr>
-                </table>
-                <table style="width:100%; margin-top:1mm; background:#000; border-radius:1.5mm;">
-                    <tr>
-                        <td style="padding:1.2mm 2mm; color:#fff; font-weight:bold;">
-                            {{ $r['credit'] > 0 ? 'إلك عنا:' : ($r['balance'] > 0 ? 'الباقي عند الاستلام:' : 'مدفوع بالكامل') }}
-                        </td>
-                        <td style="padding:1.2mm 2mm; color:#fff; text-align:left; font-size:10pt; font-weight:bold;">
-                            @if ($r['credit'] > 0)<span class="num">{{ $n($r['credit']) }}</span> ل.س @elseif ($r['balance'] > 0)<span class="num">{{ $n($r['balance']) }}</span> ل.س @else ✓ @endif
-                        </td>
-                    </tr>
-                </table>
-            </div>
-        </td>
-        <td style="width:45%; vertical-align:middle; text-align:center; padding-right:2mm;">
-            <div style="border:0.2mm solid {{ $line }}; border-radius:2mm; padding:1.5mm 0.5mm;">
-                <barcode code="{{ $code }}" type="C128B" size="0.62" height="1.1" />
-                <div class="num" style="font-size:8pt; font-weight:bold;"><bdo dir="ltr">{{ $code }}</bdo></div>
-            </div>
-        </td>
-    </tr>
-</table>
+{{-- ٤) المبالغ --}}
+@foreach ($lines as $i => [$label, $value, $small])
+    @php $y = 77.5 + $i * 6.2; @endphp
+    <div style="{{ $at(30, $y, 64, 6) }} text-align:right; font-size:{{ $small ? 8 : 9.5 }}pt;">{{ $label }}</div>
+    <div style="{{ $at(6, $y, 30, 6) }} text-align:left; font-size:{{ $small ? 8 : 9.5 }}pt; font-weight:bold;" class="num">{{ $value }}</div>
+    <div style="{{ $thin($y + 6) }}"></div>
+@endforeach
+@php $boxY = 79 + count($lines) * 6.2; @endphp
+@if ($r['credit'] > 0)
+    <div style="{{ $at(6, $boxY, 88, 17) }} border:0.6mm solid #000;"></div>
+    <div style="{{ $at(8, $boxY + 2, 84, 5) }} text-align:right;" class="cap">إلك عنا (بيرجعلك أو بينخصم من طلبك الجاي)</div>
+    <div style="{{ $at(8, $boxY + 6.5, 84, 9) }} text-align:right; font-size:19pt; font-weight:bold;"><span class="num">{{ $n($r['credit']) }}</span> <span style="font-size:10pt;">ل.س</span></div>
+@elseif ($r['balance'] > 0)
+    <div style="{{ $at(6, $boxY, 88, 17) }} background:#000;"></div>
+    <div style="{{ $at(8, $boxY + 2, 84, 5) }} text-align:right; color:#fff;" class="cap">الباقي للدفع عند الاستلام</div>
+    <div style="{{ $at(8, $boxY + 6.5, 84, 9) }} text-align:right; color:#fff; font-size:19pt; font-weight:bold;"><span class="num">{{ $n($r['balance']) }}</span> <span style="font-size:10pt;">ل.س</span></div>
+@else
+    <div style="{{ $at(6, $boxY, 88, 17) }} border:0.6mm solid #000;"></div>
+    <div style="{{ $at(8, $boxY + 4.5, 84, 9) }} text-align:right; font-family:cairoblack; font-size:16pt;">مدفوع بالكامل ✓</div>
+@endif
+<div style="{{ $hr(117) }}"></div>
 
-{{-- القطع: العدد بس (تفاصيل القطع بالفاتورة) --}}
-@php
-    $found = $items->where('status', 'found')->sum('qty');
-    $missingN = $items->where('status', 'missing')->sum('qty');
-    $damagedN = $items->where('status', 'damaged')->sum('qty');
-@endphp
-<table style="width:100%; margin-top:2mm; border:0.3mm solid {{ $line }}; border-radius:2mm;">
-    <tr>
-        <td style="padding:2mm 3mm; width:40%;">
-            <div class="lbl">عدد القطع</div>
-            <div style="font-family:cairoblack; font-size:20pt; line-height:1.1;" class="num">{{ $total }}</div>
-        </td>
-        <td style="padding:2mm 3mm; border-right:0.2mm solid {{ $line }};">
-            @if ($found || $missingN || $damagedN)
-                <div>وصلت: <b class="num">{{ $found }}</b></div>
-                @if ($missingN)<div>ناقصة: <b class="num">{{ $missingN }}</b></div>@endif
-                @if ($damagedN)<div>تالفة: <b class="num">{{ $damagedN }}</b></div>@endif
-            @else
-                <div class="lbl">تفاصيل القطع بالفاتورة المرفقة</div>
-            @endif
-        </td>
-    </tr>
-</table>
-
-<div style="border-top:0.3mm solid {{ $line }}; margin:2.5mm 0 1.5mm;"></div>
-
-{{-- الفوتر --}}
-<table style="width:100%;">
-    <tr>
-        <td style="width:50%; vertical-align:middle;">
-            <table><tr>
-                <td><barcode code="{{ $code }}" type="QR" size="0.38" error="M" disableborder="1" /></td>
-                <td style="padding-right:1mm;">
-                    <div style="font-weight:bold;">تابعي طلبك</div>
-                    <div class="lbl">أي ملاحظة خبرينا خلال 24 ساعة من الاستلام</div>
-                </td>
-            </tr></table>
-        </td>
-        <td style="width:50%; vertical-align:middle; border-right:0.2mm solid {{ $line }}; padding-right:2mm;">
-            <div style="font-weight:bold;">شكراً لاختيارك وصلة</div>
-            <div class="lbl num"><bdo dir="ltr">@wasla.store.sy</bdo></div>
-            <div class="lbl num"><bdo dir="ltr">+963 939 052 948</bdo></div>
-        </td>
-    </tr>
-</table>
+{{-- ٥) التتبّع والشكر --}}
+<div style="{{ $at(70, 119.5, 24, 24) }} text-align:right;"><barcode code="{{ $code }}" type="QR" size="0.75" error="M" disableborder="1" /></div>
+<div style="{{ $at(6, 120, 62, 6) }} text-align:right; font-family:cairoblack; font-size:10pt;">شكراً لثقتك بوصلة</div>
+<div style="{{ $at(6, 127, 62, 5) }} text-align:right; font-size:7.5pt;">أي ملاحظة عالطلب خبرينا خلال 24 ساعة من الاستلام</div>
+<div style="{{ $at(6, 132.5, 62, 5) }} text-align:right; font-size:7.5pt;">واتساب <span class="num"><bdo dir="ltr">+963 939 052 948</bdo></span></div>
+<div style="{{ $at(6, 137.5, 62, 5) }} text-align:right; font-size:7.5pt;" class="num"><bdo dir="ltr">@wasla.store.sy</bdo></div>
 
 </body></html>
