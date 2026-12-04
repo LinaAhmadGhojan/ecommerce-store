@@ -41,7 +41,7 @@ class TelegramClient
         return $this->call('getUpdates', array_filter([
             'offset' => $offset,
             'timeout' => $timeout,
-            'allowed_updates' => ['message'],
+            'allowed_updates' => ['message', 'callback_query'],
         ], fn ($v) => $v !== null), $timeout)['result'] ?? [];
     }
 
@@ -84,6 +84,63 @@ class TelegramClient
             if (! ($res->json('ok') ?? false)) {
                 Log::warning('telegram.album_error', ['description' => $res->json('description')]);
             }
+        }
+    }
+
+    /**
+     * صورة (أو ملف إذا مو صورة) مع تعليق وأزرار جوّا الرسالة. بيرجّع message_id.
+     *
+     * @param  array<int, array<int, array{text: string, callback_data: string}>>  $buttons
+     */
+    public function sendReceipt(int|string $chatId, ?string $localPath, string $caption, array $buttons): ?int
+    {
+        $token = config('telegram.bot_token') ?: throw new RuntimeException('TELEGRAM_BOT_TOKEN غير مضبوط في .env');
+        $markup = json_encode(['inline_keyboard' => $buttons], JSON_UNESCAPED_UNICODE);
+
+        if (! $localPath || ! is_file($localPath)) {
+            $res = $this->call('sendMessage', ['chat_id' => $chatId, 'text' => $caption, 'parse_mode' => 'HTML', 'reply_markup' => json_decode($markup, true)]);
+
+            return $res['result']['message_id'] ?? null;
+        }
+
+        $isImage = str_starts_with((string) @mime_content_type($localPath), 'image/');
+        $field = $isImage ? 'photo' : 'document';
+        $res = Http::timeout(60)
+            ->attach($field, (string) file_get_contents($localPath), basename($localPath))
+            ->post(config('telegram.api_base')."/bot{$token}/".($isImage ? 'sendPhoto' : 'sendDocument'), [
+                'chat_id' => $chatId, 'caption' => mb_substr($caption, 0, 1000), 'parse_mode' => 'HTML', 'reply_markup' => $markup,
+            ]);
+        if (! ($res->json('ok') ?? false)) {
+            Log::warning('telegram.receipt_error', ['status' => $res->status(), 'description' => $res->json('description')]);
+
+            return null;
+        }
+
+        return $res->json('result.message_id');
+    }
+
+    /** تعديل تعليق/نص رسالة وشيل أزرارها (بعد التأكيد أو الرفض) */
+    public function finishMessage(int|string $chatId, int $messageId, string $text, bool $hasMedia): void
+    {
+        try {
+            $this->call($hasMedia ? 'editMessageCaption' : 'editMessageText', array_filter([
+                'chat_id' => $chatId,
+                'message_id' => $messageId,
+                $hasMedia ? 'caption' : 'text' => mb_substr($text, 0, $hasMedia ? 1000 : 4000),
+                'parse_mode' => 'HTML',
+                'reply_markup' => ['inline_keyboard' => []],
+            ]));
+        } catch (\Throwable $e) {
+            Log::info('telegram.edit_failed', ['error' => $e->getMessage()]);
+        }
+    }
+
+    public function answerCallback(string $callbackId, string $text = '', bool $alert = false): void
+    {
+        try {
+            $this->call('answerCallbackQuery', array_filter(['callback_query_id' => $callbackId, 'text' => $text, 'show_alert' => $alert ?: null]));
+        } catch (\Throwable) {
+            // زر قديم انتهت صلاحيته — مو مشكلة
         }
     }
 

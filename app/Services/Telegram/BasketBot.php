@@ -101,6 +101,12 @@ class BasketBot
     {
         $this->flushAlbums();
 
+        if (! empty($update['callback_query'])) {
+            $this->handleCallback($update['callback_query']);
+
+            return;
+        }
+
         $msg = $update['message'] ?? null;
         if (! $msg || ($msg['chat']['type'] ?? '') !== 'private') {
             return; // المحادثة الخاصة فقط
@@ -222,6 +228,11 @@ class BasketBot
                 return;
             }
         }
+        if ($step === 'idle' && preg_match('/^(?:دفعة|دفعه|عربون|دفع)\s+(.+)$/u', $text, $m)) {
+            $this->startPaymentCommand($chatId, $user, trim($m[1]));
+
+            return;
+        }
         if ($step === 'idle' && preg_match('/^(?:ليبل|لابل|label)\s+(.+)$/iu', $text, $m)) {
             $this->sendLabel($chatId, trim($m[1]));
 
@@ -271,6 +282,9 @@ class BasketBot
         match ($step) {
             'choose' => $this->onChoose($chatId, $user, $state, $text),
             'link_channel' => $this->onLinkChannel($chatId, $msg),
+            'pay_reject' => $this->onPayReject($chatId, $user, $state, $text),
+            'pay_confirm' => $this->onPayConfirm($chatId, $user, $state, $text),
+            'pay_pick' => $this->onPayPick($chatId, $user, $state, $text),
             'stage_pick' => $this->onStagePick($chatId, $state, $text),
             'stage_note' => $this->onStageNote($chatId, $user, $state, $text),
             'eta_date' => $this->onEtaDate($chatId, $state, $text),
@@ -1194,6 +1208,7 @@ class BasketBot
             "(أو اعملي «تحويل» لمنشور من القناة)\n\n".
             '<b>أو خطوة بخطوة:</b> «'.self::BTN_NEW.'» ← الاسم أو الرقم ← الصور ← «'.self::BTN_DONE."» ← المجموع.\n\n".
             'الباقي بيتحسب لحاله، والعربون بينسجّل دفعة (اكتبي «شام كاش» جنبه إذا انبعت عليه).'.
+            "\n\n<b>دفعة لزبونة:</b> <code>دفعة إسراء 100 الف شام كاش</code>".
             "\n\nبلا رقم؟ بدوّر على الزبونة بالاسم. «".self::BTN_SUMMARY.'» لكل الأرقام بنظرة وحدة، و«'.self::BTN_CLOSE.'» لتسكير السلة.';
     }
 
@@ -1229,6 +1244,191 @@ class BasketBot
                 Storage::disk('public')->delete($item['image_path']);
             }
         }
+    }
+
+    // ── إيصالات الزبائن: تأكيد / رفض من أزرار الرسالة ─────────
+
+    private function handleCallback(array $cb): void
+    {
+        $fromId = (int) ($cb['from']['id'] ?? 0);
+        $chatId = (int) ($cb['message']['chat']['id'] ?? $fromId);
+        $messageId = (int) ($cb['message']['message_id'] ?? 0);
+        $hasMedia = ! empty($cb['message']['photo']) || ! empty($cb['message']['document']);
+        $original = (string) ($cb['message']['caption'] ?? $cb['message']['text'] ?? '');
+
+        $user = User::where('telegram_user_id', $fromId)->first();
+        if (! $user || ! $user->is_active || ! $user->hasPanelPermission('payments.manage')) {
+            $this->tg->answerCallback($cb['id'], 'ما عندك صلاحية المدفوعات.', true);
+
+            return;
+        }
+        $this->actor = $user;
+
+        if (! preg_match('/^pay:(c|r):(link|store):(\d+)$/', (string) ($cb['data'] ?? ''), $m)) {
+            $this->tg->answerCallback($cb['id']);
+
+            return;
+        }
+        [, $action, $kind, $id] = $m;
+
+        if ($action === 'r') {
+            $this->save($chatId, ['step' => 'pay_reject', 'items' => [], 'kind' => $kind, 'id' => (int) $id, 'msg' => $messageId, 'media' => $hasMedia, 'original' => $original]);
+            $this->tg->answerCallback($cb['id']);
+            $this->tg->send($chatId, '❌ شو <b>سبب الرفض</b>؟ (بيوصل للزبونة — مثلاً «المبلغ ناقص» أو «الإيصال مو واضح»)', $this->cancelOnly());
+
+            return;
+        }
+
+        try {
+            app(\App\Services\Admin\PaymentQueueService::class)->confirm($kind, (int) $id, $user);
+        } catch (ValidationException $e) {
+            $this->tg->answerCallback($cb['id'], collect($e->errors())->flatten()->first() ?: 'انراجعت من قبل.', true);
+            $this->tg->finishMessage($chatId, $messageId, e($original)."\n\nℹ️ هالدفعة انراجعت من قبل.", $hasMedia);
+
+            return;
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+            $this->tg->answerCallback($cb['id'], 'الدفعة مو موجودة.', true);
+
+            return;
+        }
+
+        $this->auditPayment($user, 'telegram.payments.confirm', $kind, (int) $id);
+        $this->tg->answerCallback($cb['id'], '✅ تأكدت');
+        $this->tg->finishMessage($chatId, $messageId, e($original)."\n\n✅ <b>تأكدت</b> · {$user->name} · ".now()->format('H:i'), $hasMedia);
+    }
+
+    private function onPayReject(int $chatId, User $user, array $state, string $text): void
+    {
+        if (! $user->hasPanelPermission('payments.manage')) {
+            $this->forget($chatId);
+
+            return;
+        }
+        if (mb_strlen(trim($text)) < 3) {
+            $this->tg->send($chatId, 'اكتبي السبب بكم كلمة — بيوصل للزبونة.');
+
+            return;
+        }
+        $this->forget($chatId);
+        try {
+            app(\App\Services\Admin\PaymentQueueService::class)->reject($state['kind'], $state['id'], $user, mb_substr(trim($text), 0, 255));
+        } catch (ValidationException $e) {
+            $this->tg->send($chatId, '⚠️ '.(collect($e->errors())->flatten()->first() ?: 'هالدفعة انراجعت من قبل.'), $this->menu());
+
+            return;
+        }
+        $this->auditPayment($user, 'telegram.payments.reject', $state['kind'], $state['id'], ['reason' => $text]);
+        $this->tg->finishMessage($chatId, $state['msg'], e($state['original'] ?? '')."\n\n❌ <b>انرفضت</b> · {$user->name}\nالسبب: ".e($text), (bool) ($state['media'] ?? false));
+        $this->tg->send($chatId, '❌ انرفضت الدفعة وانبعت السبب للزبونة.', $this->menu());
+    }
+
+    private function auditPayment(User $user, string $action, string $kind, int $id, array $extra = []): void
+    {
+        AuditLog::create(['user_id' => $user->id, 'action' => $action, 'subject_type' => $kind === 'store' ? 'payment' : 'purchase_request_payment', 'subject_id' => $id,
+            'details' => ['kind' => $kind] + $extra, 'status' => 200]);
+    }
+
+    // ── تسجيل دفعة بالكتابة: «دفعة إسراء 100 الف شام كاش» ─────
+
+    private function startPaymentCommand(int $chatId, User $user, string $rest): void
+    {
+        $digits = OrderPost::digits($rest);
+        if (! preg_match('/\d/', $digits)) {
+            $this->tg->send($chatId, "اكتبي متل:\n<code>دفعة إسراء هلال 100 الف شام كاش</code>", $this->menu());
+
+            return;
+        }
+        // الاسم = يلي قبل أول رقم، والمبلغ والطريقة بعده
+        preg_match('/\d/', $digits, $first, PREG_OFFSET_CAPTURE);
+        $at = mb_strlen(substr($digits, 0, $first[0][1]));   // digits() بتبدّل الأرقام حرف بحرف
+        $name = trim(mb_substr($rest, 0, $at));
+        $tail = mb_substr($rest, $at);
+        $amount = OrderPost::amount($tail);
+        $method = preg_match('/شام|sham/iu', $tail) ? 'sham_cash' : 'cash';
+        if ($name === '' || ! $amount) {
+            $this->tg->send($chatId, "ما فهمت 🙈 اكتبي متل:\n<code>دفعة إسراء هلال 100 الف شام كاش</code>", $this->menu());
+
+            return;
+        }
+
+        $candidates = $this->payableRequests($name);
+        if ($candidates->isEmpty()) {
+            $this->tg->send($chatId, 'ما لقيت «'.e($name).'» بأي سلة لسا ما انأرشفت.', $this->menu());
+
+            return;
+        }
+        if ($candidates->count() > 1) {
+            $options = $candidates->mapWithKeys(fn (PurchaseRequest $pr) => [
+                '👤 '.$pr->customer?->name.' · '.($pr->customer?->phone ?: 'بلا رقم').' · '.$pr->procurementBatch?->title.' #'.$pr->id => $pr->id,
+            ])->all();
+            $this->save($chatId, ['step' => 'pay_pick', 'items' => [], 'options' => $options, 'amount' => $amount, 'method' => $method]);
+            $rows = collect(array_keys($options))->map(fn ($l) => [['text' => $l]])->all();
+            $rows[] = [['text' => self::BTN_CANCEL]];
+            $this->tg->send($chatId, 'في أكتر من وحدة — مين المقصودة؟', ['keyboard' => $rows, 'resize_keyboard' => true]);
+
+            return;
+        }
+
+        $this->askPayConfirm($chatId, $candidates->first(), $amount, $method);
+    }
+
+    /** طلبات الزبونة بالسلال غير المؤرشفة (الأحدث أولاً) */
+    private function payableRequests(string $name): \Illuminate\Support\Collection
+    {
+        $ids = app(CustomerFinder::class)->byName($name, 10)->pluck('id');
+
+        return PurchaseRequest::with(['customer', 'procurementBatch'])
+            ->whereIn('customer_id', $ids)
+            ->whereHas('procurementBatch', fn ($q) => $q->whereNull('archived_at'))
+            ->latest('id')->limit(6)->get();
+    }
+
+    private function onPayPick(int $chatId, User $user, array $state, string $text): void
+    {
+        $prId = $state['options'][$text] ?? null;
+        if (! $prId) {
+            $this->tg->send($chatId, 'اختاري من الأزرار 👇');
+
+            return;
+        }
+        $this->askPayConfirm($chatId, PurchaseRequest::with(['customer', 'procurementBatch'])->findOrFail($prId), $state['amount'], $state['method']);
+    }
+
+    private function askPayConfirm(int $chatId, PurchaseRequest $pr, int $amount, string $method): void
+    {
+        $basket = $pr->procurementBatch;
+        $c = $this->calculator->calculate($basket)['customers'][$pr->id] ?? null;
+        $balance = $c['balance_syp'] ?? 0;
+        $label = $method === 'sham_cash' ? 'شام كاش' : 'نقداً';
+
+        $this->save($chatId, ['step' => 'pay_confirm', 'items' => [], 'pr' => $pr->id, 'amount' => $amount, 'method' => $method]);
+        $this->tg->send($chatId,
+            "💵 تسجيل دفعة؟\n\n👤 <b>".e($pr->customer?->name ?? '—')."</b> · {$basket->title}\n💰 <b>".number_format($amount)." ل.س</b> · {$label}\n⏳ الباقي عليها هلق: ".number_format($balance).' ل.س'
+            .($amount <= $balance ? "\nبعد الدفعة: <b>".number_format($balance - $amount).' ل.س</b>' : "\n⚠️ المبلغ أكبر من الباقي — ما رح ينقبل."),
+            ['keyboard' => [[['text' => '✅ سجّلي الدفعة']], [['text' => self::BTN_CANCEL]]], 'resize_keyboard' => true]);
+    }
+
+    private function onPayConfirm(int $chatId, User $user, array $state, string $text): void
+    {
+        if (! str_starts_with($text, '✅')) {
+            $this->tg->send($chatId, 'اضغطي «✅ سجّلي الدفعة» أو «'.self::BTN_CANCEL.'».');
+
+            return;
+        }
+        $this->forget($chatId);
+        $pr = PurchaseRequest::with(['customer', 'procurementBatch'])->findOrFail($state['pr']);
+        $basket = $pr->procurementBatch;
+        try {
+            $this->baskets->recordPayment($basket, $pr, (int) $state['amount'], $state['method'], 'من بوت تلغرام · '.$user->name, $user);
+        } catch (ValidationException $e) {
+            $this->tg->send($chatId, '⚠️ '.collect($e->errors())->flatten()->first(), $this->menu());
+
+            return;
+        }
+        $this->audit($user, 'telegram.baskets.payments.add', $basket->id, ['customer' => $pr->customer?->name, 'amount_syp' => $state['amount'], 'method' => $state['method']]);
+        $c = $this->calculator->calculate($basket->fresh())['customers'][$pr->id] ?? null;
+        $this->tg->send($chatId, '✅ انسجّلت '.number_format($state['amount']).' ل.س لـ <b>'.e($pr->customer?->name ?? '').'</b>'
+            ."\n⏳ الباقي: <b>".number_format($c['balance_syp'] ?? 0).' ل.س</b>', $this->menu());
     }
 
     // ── تحديث مراحل الشحن ─────────────────────────────
@@ -1644,7 +1844,9 @@ class BasketBot
         ];
         if ($this->actor?->isAdmin()) {
             $rows[] = [['text' => self::BTN_FUND], ['text' => self::BTN_ARCHIVE]];
-            $rows[] = [['text' => self::BTN_CHANNEL]];
+            if (app(\App\Services\Admin\PanelSettings::class)->channelEnabled()) {
+                $rows[] = [['text' => self::BTN_CHANNEL]];
+            }
         }
 
         return ['keyboard' => $rows, 'resize_keyboard' => true];
