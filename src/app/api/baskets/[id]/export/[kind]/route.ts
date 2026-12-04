@@ -18,7 +18,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/baskets/[id]
   const customer = req.nextUrl.searchParams.get("customer");
   const params = new URLSearchParams();
   if (customer && /^\d+$/.test(customer)) params.set("customer", customer);
-  if (req.nextUrl.searchParams.get("color") === "1") params.set("color", "1");
+  if (req.nextUrl.searchParams.get("bw") === "1") params.set("bw", "1");
   const qs = params.size ? `?${params}` : "";
 
   let res: Response;
