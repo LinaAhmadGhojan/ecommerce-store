@@ -870,6 +870,11 @@ class BasketBot
             $lines[] = ($b['late'] ? '🔴 ' : '• ')."<b>{$b['title']}</b>";
             $lines[] = "   📍 {$b['stage']}".($b['eta'] ? " · الوصول {$b['eta']}" : '').($b['late'] ? ' · متأخرة' : '');
             $lines[] = "   👥 {$s['customers']} زبونة · 🖼️ {$s['pieces']} قطعة · 📦 ".($s['cartons_count'] ?? '—').' كرتون';
+            $sp = app(\App\Services\Baskets\SortingService::class)->progress($b['basket']);
+            if ($sp['left'] < $sp['pieces']) {
+                $lines[] = "   🧺 الفرز: ".($sp['pieces'] - $sp['left'])."/{$sp['pieces']} · 📦 {$sp['packed']}/{$sp['customers']} طرد"
+                    .($sp['missing'] ? " · ❓ {$sp['missing']} ناقصة" : '').($sp['damaged'] ? " · ⚠️ {$sp['damaged']} تالفة" : '');
+            }
         }
         $lines[] = '';
         $lines[] = 'لتحديث المرحلة افتحي السلة باللوحة.';

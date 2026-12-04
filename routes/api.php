@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\Admin\AuditController as V1AdminAuditController;
 use App\Http\Controllers\Api\V1\Admin\AlertController as V1AdminAlertController;
 use App\Http\Controllers\Api\V1\Admin\MarketerController as V1AdminMarketerController;
 use App\Http\Controllers\Api\V1\Admin\FundController as V1AdminFundController;
+use App\Http\Controllers\Api\V1\Admin\SortingController as V1AdminSortingController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as V1AdminSettingsController;
 use App\Http\Controllers\Api\V1\Admin\CustomerPaymentController as V1AdminCustomerPaymentController;
 use App\Http\Controllers\Api\V1\Admin\DeliveryBoardController as V1AdminDeliveryBoardController;
@@ -320,6 +321,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::post('/{basket}/close', [V1AdminBasketController::class, 'close'])->name('close');
                 Route::post('/{basket}/stages', [V1AdminBasketController::class, 'advanceStage'])->name('stages');
                 Route::post('/{basket}/eta', [V1AdminBasketController::class, 'setEta'])->name('eta');
+                // الفرز بالصور والطرود (WH-02/03)
+                Route::get('/{basket}/sorting', [V1AdminSortingController::class, 'show'])->whereNumber('basket')->name('sorting.show');
+                Route::post('/{basket}/sorting/start', [V1AdminSortingController::class, 'start'])->whereNumber('basket')->name('sorting.start');
+                Route::post('/{basket}/items/{item}/sort', [V1AdminSortingController::class, 'mark'])->whereNumber('basket')->name('sorting.mark');
+                Route::post('/{basket}/customers/{purchaseRequest}/pack', [V1AdminSortingController::class, 'pack'])->whereNumber('basket')->name('sorting.pack');
+                Route::delete('/{basket}/customers/{purchaseRequest}/pack', [V1AdminSortingController::class, 'unpack'])->whereNumber('basket')->name('sorting.unpack');
                 Route::get('/{basket}/export/sheet', [V1AdminBasketController::class, 'exportSheet'])->whereNumber('basket')->name('export.sheet');
                 Route::get('/{basket}/export/labels', [V1AdminBasketController::class, 'exportLabels'])->whereNumber('basket')->name('export.labels');
             });
