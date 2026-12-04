@@ -73,6 +73,20 @@ class TeamChannel
 ", $lines);
     }
 
+    public function stageUpdated(ProcurementBatch $basket, string $stage, string $eta, ?string $note, User $by): void
+    {
+        if (! $this->enabled()) {
+            return;
+        }
+
+        try {
+            $this->tg->send($this->chatId(),
+                "🚚 <b>{$basket->title}</b> ← {$stage}\n📅 الوصول: {$eta}".($note ? "\n📝 ".e($note) : '')."\n<i>حدّثتها: {$by->name}</i>");
+        } catch (\Throwable $e) {
+            Log::warning('telegram.team_post_failed', ['error' => $e->getMessage()]);
+        }
+    }
+
     public function basketClosed(ProcurementBatch $basket, User $by): void
     {
         if (! $this->enabled()) {

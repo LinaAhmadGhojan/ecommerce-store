@@ -721,4 +721,66 @@ class TelegramBasketBotTest extends TestCase
         $this->say(BasketBot::BTN_OWING);
         $this->assertStringContainsString('للمديرة', $this->lastText());
     }
+
+    // ── تحديث مراحل الشحن ─────────────────────────────
+
+    private function closedBasket(): ProcurementBatch
+    {
+        $this->photo("الاسم لمى\nالسعر 100 الف");
+        $basket = ProcurementBatch::first();
+        app(\App\Services\Baskets\BasketService::class)->update($basket, ['cartons_count' => 1]);
+        app(\App\Services\Baskets\BasketService::class)->close($basket->fresh(), User::first());
+
+        return $basket->fresh();
+    }
+
+    public function test_stage_update_from_bot_notifies_and_posts_to_channel(): void
+    {
+        $this->staff();
+        $basket = $this->closedBasket();
+        $this->sent = [];
+
+        $this->say(BasketBot::BTN_STAGE);
+        $this->assertStringContainsString('المرحلة الحالية: <b>تم الطلب من شي إن</b>', $this->lastText());
+        $this->assertStringContainsString('➡️ وصلت سوريا', json_encode($this->sent, JSON_UNESCAPED_UNICODE));
+
+        $this->say('➡️ وصلت سوريا');
+        $this->assertStringContainsString('ملاحظة', $this->lastText());
+        $this->say('بوليصة 7781');
+
+        $basket->refresh();
+        $this->assertSame('arrived_syria', $basket->stage);
+        $this->assertStringContainsString('انبعت إشعار لـ 1 زبونة', $this->lastText());
+        $channel = collect($this->sent)->filter(fn ($r) => ($r['data']['chat_id'] ?? null) == '-1001')->pluck('data.text')->implode("\n");
+        $this->assertStringContainsString('وصلت سوريا', $channel);
+        $this->assertStringContainsString('بوليصة 7781', $channel);
+        $this->assertSame(1, AuditLog::where('action', 'telegram.baskets.stages')->count());
+    }
+
+    public function test_eta_change_from_bot_requires_reason(): void
+    {
+        $this->staff();
+        $basket = $this->closedBasket();
+
+        $this->say(BasketBot::BTN_STAGE);
+        $this->say(BasketBot::BTN_ETA);
+        $this->say('25-27/12/2099');
+        $this->say('ا');
+        $this->assertStringContainsString('السبب', $this->lastText());
+        $this->say('تأخير بالجمارك');
+
+        $basket->refresh();
+        $this->assertSame('2099-12-25', $basket->eta_from->toDateString());
+        $this->assertSame('تأخير بالجمارك', $basket->eta_note);
+        $this->assertStringContainsString('25–27 كانون الأول', $this->lastText());
+    }
+
+    public function test_stage_update_without_closed_baskets(): void
+    {
+        $this->staff();
+        $this->photo("الاسم لمى\nالسعر 100 الف");
+
+        $this->say(BasketBot::BTN_STAGE);
+        $this->assertStringContainsString('ما في سلال مسكّرة', $this->lastText());
+    }
 }
