@@ -52,13 +52,13 @@ class BasketExport
         }
         abort_if($rows === [], 404, 'ما في زبائن بهذه السلة.');
 
-        $pdf = $this->mpdf(['format' => [100, 150], 'margin_left' => 0, 'margin_right' => 0, 'margin_top' => 0, 'margin_bottom' => 0]);
+        $pdf = $this->mpdf(['format' => [100, 150], 'margin_left' => 4, 'margin_right' => 4, 'margin_top' => 4, 'margin_bottom' => 3]);
         $date = now()->format('Y/n/j');
         foreach ($rows as $i => $row) {
             if ($i > 0) {
                 $pdf->AddPage();
             }
-            $pdf->WriteHTML(view('exports.label', ['r' => $row, 'date' => $date, 'qr' => self::QR, 'bw' => ! $color])->render());
+            $pdf->WriteHTML(view(config('panel.label_view', 'exports.label'), ['r' => $row, 'date' => $date, 'qr' => self::QR, 'bw' => ! $color])->render());
         }
 
         $name = count($rows) === 1
@@ -91,7 +91,7 @@ class BasketExport
                 if (! $first) {
                     $pdf->AddPage();
                 }
-                $pdf->WriteHTML(view('exports.label', ['r' => $row, 'date' => $date, 'qr' => self::QR, 'bw' => ! $color])->render());
+                $pdf->WriteHTML(view(config('panel.label_view', 'exports.label'), ['r' => $row, 'date' => $date, 'qr' => self::QR, 'bw' => ! $color])->render());
                 $pdf->AddPage();
             } elseif (! $first) {
                 $pdf->AddPage();
