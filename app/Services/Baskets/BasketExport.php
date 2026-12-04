@@ -154,6 +154,9 @@ class BasketExport
                     'items' => $pr->items->values()->map(fn ($it, $k) => [
                         'no' => ($i + 1).'.'.($k + 1),
                         'src' => $it->image_path ? $this->thumb($it->image_path) : null,
+                        'name' => $it->product_name && $it->product_name !== 'قطعة' ? $it->product_name : 'قطعة '.($k + 1),
+                        'color' => $it->color,
+                        'size' => $it->size,
                         'qty' => (int) $it->quantity,
                         'price' => $it->price_syp !== null ? (int) round((float) $it->price_syp) : null,
                         'status' => $it->sort_status,
