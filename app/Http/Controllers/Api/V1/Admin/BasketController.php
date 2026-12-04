@@ -307,6 +307,8 @@ class BasketController extends Controller
             'eta_to' => $b->eta_to?->toDateString(),
             'eta_note' => $b->eta_note,
             'closed_at' => $b->closed_at?->toIso8601String(),
+            'archived_at' => $b->archived_at?->toIso8601String(),
+            'profit_syp' => $b->profit_syp,
         ];
     }
 

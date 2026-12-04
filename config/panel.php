@@ -25,6 +25,7 @@ return [
         'payments.manage'  => 'المدفوعات والعرابين',
         'delivery.manage'  => 'الشحن والتوصيل',
         'marketers.manage' => 'المسوّقون والعمولات',
+        'fund.manage'      => 'الصندوق وأرشفة السلال',
         'reports.view'     => 'التقارير',
         'settings.manage'  => 'الإعدادات',
         'staff.manage'     => 'الموظفون والصلاحيات',

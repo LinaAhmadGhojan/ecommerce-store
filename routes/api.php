@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\Admin\BasketController as V1AdminBasketControlle
 use App\Http\Controllers\Api\V1\Admin\AuditController as V1AdminAuditController;
 use App\Http\Controllers\Api\V1\Admin\AlertController as V1AdminAlertController;
 use App\Http\Controllers\Api\V1\Admin\MarketerController as V1AdminMarketerController;
+use App\Http\Controllers\Api\V1\Admin\FundController as V1AdminFundController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as V1AdminSettingsController;
 use App\Http\Controllers\Api\V1\Admin\CustomerPaymentController as V1AdminCustomerPaymentController;
 use App\Http\Controllers\Api\V1\Admin\DeliveryBoardController as V1AdminDeliveryBoardController;
@@ -237,6 +238,15 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             // جرس اللوحة (D8) — كل موظفة ترى إشعارات أقسامها فقط
             Route::get('/alerts', [V1AdminAlertController::class, 'index'])->name('alerts.index');
             Route::post('/alerts/read', [V1AdminAlertController::class, 'read'])->name('alerts.read');
+
+            // صندوق وصلة وأرشفة السلال (للمديرة)
+            Route::middleware('can:fund.manage')->name('fund.')->group(function () {
+                Route::get('/fund', [V1AdminFundController::class, 'index'])->name('index');
+                Route::post('/fund/entries', [V1AdminFundController::class, 'store'])->name('entries.store');
+                Route::get('/baskets/{basket}/archive', [V1AdminFundController::class, 'archivePreview'])->whereNumber('basket')->name('archive.preview');
+                Route::post('/baskets/{basket}/archive', [V1AdminFundController::class, 'archive'])->whereNumber('basket')->name('archive');
+                Route::post('/baskets/{basket}/fund-share', [V1AdminFundController::class, 'share'])->whereNumber('basket')->name('share');
+            });
 
             // المسوّقات والعمولات
             Route::middleware('can:marketers.manage')->prefix('marketers')->name('marketers.')->group(function () {
