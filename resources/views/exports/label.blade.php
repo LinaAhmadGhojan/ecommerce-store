@@ -34,44 +34,34 @@
 
     {{-- اسم الخدمة + التتبّع --}}
     <tr>
-        <td style="text-align:center; padding:0 3mm;">
+        <td style="text-align:center; padding:0 3mm 3mm;">
             <div style="font-family:cairoblack; font-size:17pt; line-height:1.25;">{{ $r['carrier'] ? 'شحن مع '.$r['carrier'] : 'خدمة توصيل وصلة' }}</div>
             <div style="font-size:9.5pt;">رقم التتبّع: <b class="num"><bdo dir="ltr">{{ $code }}</bdo></b></div>
             <div style="font-size:9.5pt;"><span class="num">{{ $r['pieces'] }}</span> قطعة · طرد <span class="num">1</span> من <span class="num">1</span>@if ($r['waybill']) · بوليصة <span class="num"><bdo dir="ltr">{{ $r['waybill'] }}</bdo></span>@endif</div>
         </td>
     </tr>
 
-    {{-- الباركود العريض --}}
-    <tr>
-        <td style="text-align:center; padding:2mm 3mm 0.5mm;">
-            <barcode code="{{ $code }}" type="C128B" size="1.35" height="1.35" />
-        </td>
-    </tr>
-    <tr>
-        <td style="text-align:center; padding:0 0 2.5mm; font-size:9pt;" class="num"><bdo dir="ltr">wasla.store.sy</bdo></td>
-    </tr>
-
-    {{-- من / إلى --}}
+    {{-- إلى / من --}}
     <tr>
         <td style="padding:0; border-top:0.6mm solid #000;">
             <table>
                 <tr>
-                    <td class="side">من:</td>
+                    <td class="side">إلى:</td>
                     <td class="body">
-                        <b>وصلة</b> · متجر أونلاين<br>
-                        {{ $r['basket_title'] }} · زبونة رقم <span class="num">{{ $r['seq'] }}</span><br>
-                        واتساب: <span class="num"><bdo dir="ltr">+963 939 052 948</bdo></span><br>
-                        <span class="num"><bdo dir="ltr">@wasla.store.sy</bdo></span>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="side" style="border-top:0.4mm solid #000;">إلى:</td>
-                    <td class="body" style="border-top:0.4mm solid #000;">
                         <div style="font-family:cairoblack; font-size:{{ mb_strlen($r['name']) > 20 ? 13 : 16 }}pt; line-height:1.2;">{{ $r['name'] }}</div>
                         <div style="font-size:12pt; font-weight:bold; line-height:1.3;">{{ $r['pickup'] ? 'الاستلام: '.$r['pickup'] : 'الاستلام: يُحدَّد بالاتصال' }}</div>
                         @if ($r['eta'])<div>موعد التسليم: {{ $r['eta'] }}</div>@endif
                         <div>الهاتف: <span class="num" style="font-size:10pt; font-weight:bold;"><bdo dir="ltr">{{ $phone ?: '—' }}</bdo></span></div>
                         @if ($r['note'])<div style="font-size:7.5pt;">ملاحظة: {{ \Illuminate\Support\Str::limit($r['note'], 50) }}</div>@endif
+                    </td>
+                </tr>
+                <tr>
+                    <td class="side" style="border-top:0.4mm solid #000;">من:</td>
+                    <td class="body" style="border-top:0.4mm solid #000;">
+                        <b>وصلة</b> · متجر أونلاين<br>
+                        {{ $r['basket_title'] }} · زبونة رقم <span class="num">{{ $r['seq'] }}</span><br>
+                        واتساب: <span class="num"><bdo dir="ltr">+963 939 052 948</bdo></span><br>
+                        <span class="num"><bdo dir="ltr">@wasla.store.sy</bdo></span>
                     </td>
                 </tr>
             </table>
@@ -94,6 +84,15 @@
                 </table>
             @endif
         </td>
+    </tr>
+    {{-- الباركود تحت --}}
+    <tr>
+        <td style="text-align:center; padding:3mm 3mm 0.5mm; border-top:0.6mm solid #000;">
+            <barcode code="{{ $code }}" type="C128B" size="1.35" height="1.2" />
+        </td>
+    </tr>
+    <tr>
+        <td style="text-align:center; padding:0 0 2mm; font-size:9pt;" class="num"><bdo dir="ltr">wasla.store.sy</bdo></td>
     </tr>
 </table>
 
