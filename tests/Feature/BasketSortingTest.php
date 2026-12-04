@@ -123,4 +123,28 @@ class BasketSortingTest extends TestCase
 
         $this->api('POST', "/baskets/{$basket->id}/items/{$otherPr->items->first()->id}/sort", ['status' => 'found'])->assertNotFound();
     }
+
+    public function test_customer_receipt_and_label_plus_receipt(): void
+    {
+        [$basket, $pr] = $this->closedBasket();
+        [$priced, $a, $b] = $pr->items->values()->all();
+        $this->api('POST', "/baskets/{$basket->id}/items/{$a->id}/sort", ['status' => 'found']);
+        $this->api('POST', "/baskets/{$basket->id}/items/{$b->id}/sort", ['status' => 'found']);
+        $this->api('POST', "/baskets/{$basket->id}/items/{$priced->id}/sort", ['status' => 'missing']);
+        $this->api('POST', "/baskets/{$basket->id}/customers/{$pr->id}/pack", ['carrier' => 'القدموس', 'waybill' => 'QD-1001']);
+
+        $export = app(BasketExport::class);
+        $one = $export->receipts($basket->fresh(), $pr->id);
+        $this->assertSame('وصل-لمى.pdf', $one['name']);
+        $both = $export->receipts($basket->fresh(), null, true);
+        $this->assertSame(2, preg_match_all('/\/Type\s*\/Page[^s]/', file_get_contents($both['path'])));   // ليبل + وصل
+        if ($dir = env('EXPORT_SAMPLES_DIR')) {
+            copy($one['path'], rtrim($dir, '/').'/receipt.pdf');
+        }
+        @unlink($one['path']);
+        @unlink($both['path']);
+
+        $this->withToken($this->token)->get("/api/v1/admin/baskets/{$basket->id}/export/receipts?customer={$pr->id}")->assertOk();
+        $this->withToken($this->token)->get("/api/v1/admin/baskets/{$basket->id}/export/parcels")->assertOk();
+    }
 }

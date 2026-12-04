@@ -349,6 +349,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::delete('/{basket}/customers/{purchaseRequest}/pack', [V1AdminSortingController::class, 'unpack'])->whereNumber('basket')->name('sorting.unpack');
                 Route::get('/{basket}/export/sheet', [V1AdminBasketController::class, 'exportSheet'])->whereNumber('basket')->name('export.sheet');
                 Route::get('/{basket}/export/labels', [V1AdminBasketController::class, 'exportLabels'])->whereNumber('basket')->name('export.labels');
+                Route::get('/{basket}/export/receipts', [V1AdminBasketController::class, 'exportReceipts'])->whereNumber('basket')->name('export.receipts');
+                Route::get('/{basket}/export/parcels', [V1AdminBasketController::class, 'exportParcels'])->whereNumber('basket')->name('export.parcels');
             });
         });
     });

@@ -44,7 +44,7 @@ class BasketExport
     }
 
     /** @return array{path:string,name:string} */
-    public function labels(ProcurementBatch $basket, ?int $purchaseRequestId = null): array
+    public function labels(ProcurementBatch $basket, ?int $purchaseRequestId = null, bool $color = false): array
     {
         [$basket, , $rows] = $this->data($basket);
         if ($purchaseRequestId) {
@@ -58,12 +58,50 @@ class BasketExport
             if ($i > 0) {
                 $pdf->AddPage();
             }
-            $pdf->WriteHTML(view('exports.label', ['r' => $row, 'date' => $date, 'qr' => self::QR])->render());
+            $pdf->WriteHTML(view('exports.label', ['r' => $row, 'date' => $date, 'qr' => self::QR, 'bw' => ! $color])->render());
         }
 
         $name = count($rows) === 1
             ? 'ليبل-'.trim((string) preg_replace('/[^\p{L}\p{N}]+/u', '-', $rows[0]['name']), '-')
             : 'ليبلات-'.$this->slug($basket);
+
+        return $this->save($pdf, $name);
+    }
+
+    /**
+     * وصل الزبونة (10×15) بينحط جوّا الطرد: القطع بصورها وحالتها، المبالغ والدفعات، ورمز الطرد.
+     * $withLabel = ليبل الشحن + الوصل لكل زبونة بنفس الملف (صفحتين لكل وحدة).
+     *
+     * @return array{path:string,name:string}
+     */
+    public function receipts(ProcurementBatch $basket, ?int $purchaseRequestId = null, bool $withLabel = false, bool $color = false): array
+    {
+        [$basket, , $rows] = $this->data($basket);
+        if ($purchaseRequestId) {
+            $rows = array_values(array_filter($rows, fn ($r) => $r['id'] === $purchaseRequestId));
+        }
+        abort_if($rows === [], 404, 'ما في زبائن بهذه السلة.');
+
+        $pdf = $this->mpdf(['format' => [100, 150], 'margin_left' => 4, 'margin_right' => 4, 'margin_top' => 4, 'margin_bottom' => 4]);
+        $date = now()->format('Y/n/j');
+        $first = true;
+        foreach ($rows as $row) {
+            if ($withLabel) {
+                // الليبل كله عناصر بموضع ثابت على الصفحة، فالهوامش ما بتأثر عليه
+                if (! $first) {
+                    $pdf->AddPage();
+                }
+                $pdf->WriteHTML(view('exports.label', ['r' => $row, 'date' => $date, 'qr' => self::QR, 'bw' => ! $color])->render());
+                $pdf->AddPage();
+            } elseif (! $first) {
+                $pdf->AddPage();
+            }
+            $pdf->WriteHTML(view('exports.receipt', ['r' => $row, 'date' => $date, 'bw' => ! $color])->render());
+            $first = false;
+        }
+
+        $who = count($rows) === 1 ? trim((string) preg_replace('/[^\p{L}\p{N}]+/u', '-', $rows[0]['name']), '-') : $this->slug($basket);
+        $name = ($withLabel ? 'ليبل-ووصل-' : (count($rows) === 1 ? 'وصل-' : 'وصولات-')).$who;
 
         return $this->save($pdf, $name);
     }
@@ -111,6 +149,21 @@ class BasketExport
                     'balance' => $c['balance_syp'],
                     'deposit_required' => $c['deposit_required_syp'],
                     'unpriced' => $c['unpriced_items'],
+                    'credit' => $c['credit_syp'],
+                    'basket_title' => $basket->title,
+                    'items' => $pr->items->values()->map(fn ($it, $k) => [
+                        'no' => ($i + 1).'.'.($k + 1),
+                        'src' => $it->image_path ? $this->thumb($it->image_path) : null,
+                        'qty' => (int) $it->quantity,
+                        'price' => $it->price_syp !== null ? (int) round((float) $it->price_syp) : null,
+                        'status' => $it->sort_status,
+                        'deduct' => (int) ($it->sort_deduct_syp ?? 0),
+                    ])->all(),
+                    'payments' => $pr->payments->where('status', 'confirmed')->sortBy('id')->map(fn ($p) => [
+                        'date' => ($p->confirmed_at ?? $p->created_at)?->format('j/n'),
+                        'amount' => (int) round((float) $p->amount_syp),
+                        'method' => $p->method === 'sham_cash' ? 'شام كاش' : 'نقداً',
+                    ])->values()->all(),
                     'images' => $pr->items->filter(fn ($it) => $it->image_path)
                         ->map(fn ($it) => ['src' => $this->thumb($it->image_path), 'price' => $it->price_syp !== null ? (int) round((float) $it->price_syp) : null])
                         ->filter(fn ($x) => $x['src'])->values()->all(),
