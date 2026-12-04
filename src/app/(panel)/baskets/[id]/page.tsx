@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ArrowRight, Banknote, Coins, FileText, Package, Receipt, Tags, Users, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowRight, Banknote, Coins, FileText, Package, PackageCheck, Receipt, Tags, Users, Wallet } from "lucide-react";
 import { RequirePermission } from "@/components/auth/RequirePermission";
 import { AddCustomerForm } from "@/components/baskets/AddCustomerForm";
 import { CartonsForm } from "@/components/baskets/CartonsForm";
@@ -71,7 +71,13 @@ async function BasketView({ id }: { id: number }) {
             )}
           </p>
         </div>
-        {b.is_open && <CloseBasket basketId={b.id} summary={s} />}
+        {b.is_open ? (
+          <CloseBasket basketId={b.id} summary={s} />
+        ) : (
+          <Link href={`/baskets/${b.id}/sort`} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold-400 px-4 font-bold text-brand-900 hover:bg-gold-600 hover:text-white">
+            <PackageCheck className="h-5 w-5" aria-hidden="true" /> شاشة الفرز
+          </Link>
+        )}
       </header>
 
       {/* الأرقام الستة */}
