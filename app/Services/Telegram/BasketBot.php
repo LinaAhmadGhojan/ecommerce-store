@@ -46,6 +46,14 @@ class BasketBot
 
     public const BTN_SHIPPING = '🚚 السلال بالشحن';
 
+    public const BTN_STAGE = '🚚 تحديث الشحن';
+
+    public const BTN_ETA = '📅 تغيير الموعد';
+
+    private const STAGE_PICK = '🚚 سلة #';
+
+    private const STAGE_TO = '➡️ ';
+
     public const BTN_OWING = '⏳ مين عليها باقي';
 
     public const BTN_MENU = '↩️ القائمة';
@@ -154,6 +162,18 @@ class BasketBot
 
             return;
         }
+        if ($text === self::BTN_STAGE) {
+            $this->forget($chatId);
+            $this->startStage($chatId);
+
+            return;
+        }
+        if (str_starts_with($text, self::STAGE_PICK) && preg_match('/#(\d+)/', $text, $m)) {
+            $this->forget($chatId);
+            $this->askStage($chatId, (int) $m[1]);
+
+            return;
+        }
         if ($text === self::BTN_SHIPPING) {
             $this->tg->send($chatId, $this->shippingList(), $this->dashboardKeyboard($user));
 
@@ -251,6 +271,10 @@ class BasketBot
         match ($step) {
             'choose' => $this->onChoose($chatId, $user, $state, $text),
             'link_channel' => $this->onLinkChannel($chatId, $msg),
+            'stage_pick' => $this->onStagePick($chatId, $state, $text),
+            'stage_note' => $this->onStageNote($chatId, $user, $state, $text),
+            'eta_date' => $this->onEtaDate($chatId, $state, $text),
+            'eta_reason' => $this->onEtaReason($chatId, $user, $state, $text),
             'archive_confirm' => $this->onArchiveConfirm($chatId, $user, $state, $text),
             'fund_share' => $this->onFundShare($chatId, $user, $state, $text),
             'fund_amount' => $this->onFundAmount($chatId, $state, $text),
@@ -810,7 +834,7 @@ class BasketBot
 
     private function dashboardKeyboard(User $user): array
     {
-        $row = [['text' => self::BTN_SHIPPING]];
+        $row = [['text' => self::BTN_SHIPPING], ['text' => self::BTN_STAGE]];
         if ($user->isAdmin() || $user->hasPanelPermission('payments.manage')) {
             $row[] = ['text' => self::BTN_OWING];
         }
@@ -1113,7 +1137,7 @@ class BasketBot
             return $text;
         }
         foreach ([self::BTN_NEW, self::BTN_BASKET, self::BTN_DONE, self::BTN_CANCEL, self::BTN_SKIP, self::BTN_CLOSE,
-            self::BTN_CONFIRM_CLOSE, self::BTN_SUMMARY, self::BTN_SHIPPING, self::BTN_OWING, self::BTN_MENU, self::BTN_CHANNEL, self::BTN_SHEET, self::BTN_LABELS, self::BTN_FUND, self::BTN_ARCHIVE, self::BTN_FUND_ADD,
+            self::BTN_CONFIRM_CLOSE, self::BTN_SUMMARY, self::BTN_SHIPPING, self::BTN_STAGE, self::BTN_ETA, self::BTN_OWING, self::BTN_MENU, self::BTN_CHANNEL, self::BTN_SHEET, self::BTN_LABELS, self::BTN_FUND, self::BTN_ARCHIVE, self::BTN_FUND_ADD,
             self::BTN_FUND_WITHDRAW, self::BTN_FUND_ADJUST, self::BTN_YES_ARCHIVE, self::BTN_NO] as $button) {
             if ($key($button) === $k) {
                 return $button;
@@ -1200,6 +1224,146 @@ class BasketBot
                 Storage::disk('public')->delete($item['image_path']);
             }
         }
+    }
+
+    // ── تحديث مراحل الشحن ─────────────────────────────
+
+    private function startStage(int $chatId): void
+    {
+        $baskets = ProcurementBatch::where('status', '!=', ProcurementBatch::STATUS_OPEN)->whereNull('archived_at')->latest('id')->limit(6)->get();
+        if ($baskets->isEmpty()) {
+            $this->tg->send($chatId, 'ما في سلال مسكّرة بالشحن هلق. سكّري السلة أولاً.', $this->menu());
+
+            return;
+        }
+        if ($baskets->count() === 1) {
+            $this->askStage($chatId, $baskets->first()->id);
+
+            return;
+        }
+        $names = \App\Models\ShipmentStage::pluck('name', 'key');
+        $rows = $baskets->map(fn (ProcurementBatch $b) => [['text' => self::STAGE_PICK.$b->id.' — '.$b->title.' ('.($names[$b->stage] ?? 'بلا مرحلة').')']])->all();
+        $rows[] = [['text' => self::BTN_CANCEL]];
+        $this->tg->send($chatId, 'أي سلة بدك تحدّثي شحنها؟', ['keyboard' => $rows, 'resize_keyboard' => true]);
+    }
+
+    private function askStage(int $chatId, int $basketId): void
+    {
+        $basket = ProcurementBatch::find($basketId);
+        if (! $basket || $basket->isOpen()) {
+            $this->tg->send($chatId, 'هالسلة لسا مفتوحة — سكّريها أولاً.', $this->menu());
+
+            return;
+        }
+
+        $stages = \App\Models\ShipmentStage::active()->get();
+        $current = $stages->firstWhere('key', $basket->stage);
+        $later = $current ? $stages->filter(fn ($s) => $s->sort > $current->sort)->values() : $stages;
+        $eta = $basket->eta_from ? \App\Services\Baskets\BasketService::arabicRange($basket->eta_from, $basket->eta_to ?? $basket->eta_from) : '—';
+
+        $lines = ["🚚 <b>{$basket->title}</b>", '', '📍 المرحلة الحالية: <b>'.($current?->name ?? '—').'</b>', "📅 موعد الوصول: {$eta}"];
+        if ($basket->eta_note) {
+            $lines[] = '📝 '.e($basket->eta_note);
+        }
+        $lines[] = '';
+        $lines[] = 'كل المراحل:';
+        foreach ($stages as $s) {
+            $done = $current && $s->sort <= $current->sort;
+            $lines[] = ($done ? '✅ ' : '⬜ ').$s->name;
+        }
+
+        $rows = [];
+        if ($later->isNotEmpty()) {
+            $lines[] = '';
+            $lines[] = 'اختاري المرحلة الجديدة — بيوصل إشعار لكل زبائن السلة:';
+            foreach ($later as $s) {
+                $rows[] = [['text' => self::STAGE_TO.$s->name]];
+            }
+        } else {
+            $lines[] = '';
+            $lines[] = '🎉 السلة وصلت لآخر مرحلة.';
+        }
+        $rows[] = [['text' => self::BTN_ETA], ['text' => self::BTN_CANCEL]];
+
+        $this->save($chatId, ['step' => 'stage_pick', 'items' => [], 'basket' => $basket->id]);
+        $this->tg->send($chatId, implode("\n", $lines), ['keyboard' => $rows, 'resize_keyboard' => true]);
+    }
+
+    private function onStagePick(int $chatId, array $state, string $text): void
+    {
+        if ($text === self::BTN_ETA) {
+            $this->save($chatId, ['step' => 'eta_date'] + $state);
+            $this->tg->send($chatId, "📅 شو <b>الموعد الجديد</b>؟\nمتل <code>20/12</code> أو <code>18-20/12</code>", $this->cancelOnly());
+
+            return;
+        }
+        $name = str_starts_with($text, self::STAGE_TO) ? trim(mb_substr($text, mb_strlen(self::STAGE_TO))) : $text;
+        $stage = \App\Models\ShipmentStage::active()->where('name', $name)->first();
+        if (! $stage) {
+            $this->tg->send($chatId, 'اختاري المرحلة من الأزرار 👇');
+
+            return;
+        }
+
+        $this->save($chatId, ['step' => 'stage_note', 'stage' => $stage->key] + $state);
+        $this->tg->send($chatId, "➡️ <b>{$stage->name}</b>\n\nملاحظة؟ (مثلاً رقم البوليصة أو اسم شركة الشحن) — أو «تخطي».",
+            ['keyboard' => [[['text' => self::BTN_SKIP], ['text' => self::BTN_CANCEL]]], 'resize_keyboard' => true]);
+    }
+
+    private function onStageNote(int $chatId, User $user, array $state, string $text): void
+    {
+        $note = $text === self::BTN_SKIP || $text === '' ? null : mb_substr($text, 0, 500);
+        $basket = ProcurementBatch::findOrFail($state['basket']);
+        $this->forget($chatId);
+
+        try {
+            $event = $this->baskets->advanceStage($basket, $state['stage'], $user, $note);
+        } catch (ValidationException $e) {
+            $this->tg->send($chatId, '⚠️ '.collect($e->errors())->flatten()->first(), $this->menu());
+
+            return;
+        }
+
+        $basket->refresh();
+        $stage = $event->stage ?? \App\Models\ShipmentStage::where('key', $state['stage'])->first();
+        $eta = $basket->eta_from ? \App\Services\Baskets\BasketService::arabicRange($basket->eta_from, $basket->eta_to ?? $basket->eta_from) : '—';
+        $this->audit($user, 'telegram.baskets.stages', $basket->id, ['stage' => $state['stage'], 'note' => $note, 'notified' => $event->notified_count]);
+        $this->team->stageUpdated($basket, (string) $stage?->name, $eta, $note, $user);
+
+        $this->tg->send($chatId,
+            "✅ <b>{$basket->title}</b> ← {$stage?->name}\n📅 موعد الوصول: <b>{$eta}</b>\n🔔 انبعت إشعار لـ {$event->notified_count} زبونة".($note ? "\n📝 ".e($note) : ''),
+            $this->menu());
+    }
+
+    private function onEtaDate(int $chatId, array $state, string $text): void
+    {
+        $eta = self::parseEta($text);
+        if (! $eta) {
+            $this->tg->send($chatId, 'ما فهمت التاريخ 🙈 اكتبي متل <code>20/12</code> أو <code>18-20/12</code>.');
+
+            return;
+        }
+        $this->save($chatId, ['step' => 'eta_reason', 'eta' => [$eta[0]->toDateString(), $eta[1]->toDateString()]] + $state);
+        $this->tg->send($chatId, 'شو <b>السبب</b>؟ (بيوصل للزبائن — مثلاً «تأخير بالجمارك»)', $this->cancelOnly());
+    }
+
+    private function onEtaReason(int $chatId, User $user, array $state, string $text): void
+    {
+        if (mb_strlen(trim($text)) < 3) {
+            $this->tg->send($chatId, 'اكتبي السبب بكم كلمة — بيوصل للزبائن.');
+
+            return;
+        }
+        $basket = ProcurementBatch::findOrFail($state['basket']);
+        $this->forget($chatId);
+        $from = \Illuminate\Support\Carbon::parse($state['eta'][0]);
+        $to = \Illuminate\Support\Carbon::parse($state['eta'][1]);
+        $this->baskets->setEta($basket, $from, $to, mb_substr(trim($text), 0, 255));
+
+        $range = \App\Services\Baskets\BasketService::arabicRange($from, $to);
+        $this->audit($user, 'telegram.baskets.eta', $basket->id, ['from' => $state['eta'][0], 'to' => $state['eta'][1], 'reason' => $text]);
+        $this->team->stageUpdated($basket, '📅 موعد جديد', $range, $text, $user);
+        $this->tg->send($chatId, "✅ الموعد الجديد لـ <b>{$basket->title}</b>: <b>{$range}</b>\n🔔 انبعت إشعار لكل الزبائن بالسبب.", $this->menu());
     }
 
     // ── الأرشفة والصندوق (للمديرة) ─────────────────────
@@ -1471,7 +1635,7 @@ class BasketBot
             [['text' => self::BTN_NEW]],
             [['text' => self::BTN_BASKET], ['text' => self::BTN_CLOSE]],
             [['text' => self::BTN_SHEET], ['text' => self::BTN_LABELS]],
-            [['text' => self::BTN_SUMMARY]],
+            [['text' => self::BTN_STAGE], ['text' => self::BTN_SUMMARY]],
         ];
         if ($this->actor?->isAdmin()) {
             $rows[] = [['text' => self::BTN_FUND], ['text' => self::BTN_ARCHIVE]];
