@@ -42,7 +42,13 @@ class BasketBot
 
     public const BTN_CONFIRM_CLOSE = '✅ نعم، سكّري';
 
-    public const BTN_SUMMARY = '📊 ملخص اليوم';
+    public const BTN_SUMMARY = '📊 اللوحة';
+
+    public const BTN_SHIPPING = '🚚 السلال بالشحن';
+
+    public const BTN_OWING = '⏳ مين عليها باقي';
+
+    public const BTN_MENU = '↩️ القائمة';
 
     public const BTN_CHANNEL = '📢 ربط قناة الفرز';
 
@@ -143,8 +149,24 @@ class BasketBot
 
             return;
         }
-        if ($text === self::BTN_SUMMARY) {
-            $this->tg->send($chatId, $this->dailySummary($user), $this->menu());
+        if ($text === self::BTN_SUMMARY || $text === 'ملخص اليوم' || $text === '/dashboard') {
+            $this->tg->send($chatId, $this->dashboard($user), $this->dashboardKeyboard($user));
+
+            return;
+        }
+        if ($text === self::BTN_SHIPPING) {
+            $this->tg->send($chatId, $this->shippingList(), $this->dashboardKeyboard($user));
+
+            return;
+        }
+        if ($text === self::BTN_OWING) {
+            $this->tg->send($chatId, $user->hasPanelPermission('payments.manage') || $user->isAdmin() ? $this->owingList() : 'المبالغ للمديرة والمحاسبة فقط.', $this->dashboardKeyboard($user));
+
+            return;
+        }
+        if ($text === self::BTN_MENU) {
+            $this->forget($chatId);
+            $this->tg->send($chatId, '👇', $this->menu());
 
             return;
         }
@@ -694,39 +716,174 @@ class BasketBot
 
     // ── ملخص اليوم (لوحة مختصرة) ─────────────────────
 
-    private function dailySummary(User $user): string
+    /**
+     * لوحة البوت: كل الشغل بنظرة وحدة — اليوم، السلة المفتوحة، السلال بالشحن،
+     * يلي على الزبائن، المطلوب منك، والصندوق. كل قسم حسب صلاحية الموظفة.
+     */
+    private function dashboard(User $user): string
     {
         $o = app(\App\Services\Admin\OverviewService::class)->forUser($user);
         $st = $o['stats'];
-        $lines = ['📊 <b>ملخص اليوم</b>'];
+        $money = $user->isAdmin() || $user->hasPanelPermission('payments.manage');
+        $n = fn ($v) => number_format((int) $v);
+        $lines = ['📊 <b>لوحة وصلة</b> · '.\App\Services\Baskets\BasketService::arabicRange(now(), now())];
 
-        if ($st['orders_today']) {
-            $t = $st['orders_today'];
-            $lines[] = "🛒 طلبات اليوم: <b>{$t['total']}</b> (متجر {$t['store']} · روابط {$t['links']} · إكسبرس {$t['express']})";
-        }
-        if ($st['open_baskets'] !== null) {
-            $lines[] = "🧺 سلال مفتوحة: <b>{$st['open_baskets']}</b>";
-        }
-        if ($st['customer_balance_syp'] !== null) {
-            $lines[] = '💰 باقٍ على الزبائن: <b>'.number_format($st['customer_balance_syp']).' ل.س</b>';
-        }
-        if ($st['late']) {
-            $lines[] = ($st['late']['total'] > 0 ? '🔴' : '🟢')." متأخرة: <b>{$st['late']['total']}</b>";
-        }
-
-        $lines[] = '';
-        if ($o['todo']) {
-            $lines[] = '<b>المطلوب منك الآن:</b>';
-            foreach ($o['todo'] as $t) {
-                $lines[] = "• {$t['label']}: <b>{$t['count']}</b>";
+        // اليوم
+        if ($st['orders_today'] || $st['late']) {
+            $lines[] = '';
+            if ($st['orders_today']) {
+                $t = $st['orders_today'];
+                $lines[] = "🛒 طلبات اليوم: <b>{$t['total']}</b> (متجر {$t['store']} · روابط {$t['links']} · إكسبرس {$t['express']})";
             }
-        } else {
-            $lines[] = '✅ ما في شي بينتظرك الآن';
+            if ($st['late']) {
+                $lines[] = ($st['late']['total'] > 0 ? '🔴' : '🟢')." متأخرة: <b>{$st['late']['total']}</b>";
+            }
         }
 
+        // السلة المفتوحة
         if ($user->hasPanelPermission('baskets.manage')) {
             $lines[] = '';
-            $lines[] = $this->basketSummary();
+            $open = ProcurementBatch::where('status', ProcurementBatch::STATUS_OPEN)->latest('id')->first();
+            if ($open) {
+                $s = $this->calculator->calculate($open)['summary'];
+                $left = $open->ends_at ? (int) today()->diffInDays($open->ends_at, false) : null;
+                $when = $left === null ? '' : ($left > 0 ? " · بتتسكّر بعد {$left} يوم" : ($left === 0 ? ' · بتتسكّر اليوم' : ' · ⚠️ فات موعد تسكيرها'));
+                $lines[] = "🧺 <b>{$open->title}</b>{$when}";
+                $lines[] = "   👥 {$s['customers']} زبونة · 🖼️ {$s['pieces']} قطعة";
+                if ($money) {
+                    $lines[] = '   💰 '.$n($s['due_syp']).' · ✅ '.$n($s['paid_syp']).' · ⏳ <b>'.$n($s['balance_syp']).'</b> ل.س';
+                }
+                if ($s['unpriced_items']) {
+                    $lines[] = "   ⚠️ {$s['unpriced_items']} صورة بلا سعر";
+                }
+                if ($s['customers_without_deposit']) {
+                    $lines[] = "   ⚠️ {$s['customers_without_deposit']} زبونة عربونها ناقص";
+                }
+            } else {
+                $lines[] = '🧺 ما في سلة مفتوحة — أول زبونة بتفتح وحدة جديدة.';
+            }
+
+            // السلال بالشحن
+            $shipping = $this->shippingBaskets();
+            if ($shipping->isNotEmpty()) {
+                $lines[] = '';
+                $lines[] = "🚚 بالشحن: <b>{$shipping->count()}</b>";
+                foreach ($shipping->take(3) as $b) {
+                    $lines[] = '   • '.$b['title'].' — '.$b['stage'].($b['eta'] ? " · {$b['eta']}" : '');
+                }
+            }
+        }
+
+        // يلي على الزبائن
+        if ($money) {
+            $owing = $this->owingCustomers();
+            $lines[] = '';
+            $lines[] = $owing->isEmpty()
+                ? '✅ ما في باقي على حدا'
+                : '⏳ على الزبائن: <b>'.$n($owing->sum('balance')).' ل.س</b> ('.$owing->count().' زبونة)';
+        }
+
+        // المطلوب منك
+        $lines[] = '';
+        if ($o['todo']) {
+            $lines[] = '📌 <b>المطلوب منك:</b>';
+            foreach ($o['todo'] as $t) {
+                $lines[] = "   • {$t['label']}: <b>{$t['count']}</b>";
+            }
+        } else {
+            $lines[] = '✅ ما في شي بينتظرك';
+        }
+
+        // الصندوق
+        if ($user->isAdmin()) {
+            $lines[] = '';
+            $lines[] = '💼 الصندوق: <b>'.$n(app(\App\Services\Baskets\FundService::class)->balance()).' ل.س</b>';
+            $toArchive = ProcurementBatch::where('status', '!=', ProcurementBatch::STATUS_OPEN)->whereNull('archived_at')
+                ->where('stage', 'ready')->count();
+            if ($toArchive) {
+                $lines[] = "   🗄️ {$toArchive} سلة جاهزة للتسليم — أرشفيها لما يكمل الدفع";
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    private function dashboardKeyboard(User $user): array
+    {
+        $row = [['text' => self::BTN_SHIPPING]];
+        if ($user->isAdmin() || $user->hasPanelPermission('payments.manage')) {
+            $row[] = ['text' => self::BTN_OWING];
+        }
+
+        return ['keyboard' => [$row, [['text' => self::BTN_SUMMARY], ['text' => self::BTN_MENU]]], 'resize_keyboard' => true];
+    }
+
+    /** السلال المسكّرة يلي لسا ما انأرشفت: مرحلتها وموعدها */
+    private function shippingBaskets(): \Illuminate\Support\Collection
+    {
+        $stages = \App\Models\ShipmentStage::pluck('name', 'key');
+
+        return ProcurementBatch::where('status', '!=', ProcurementBatch::STATUS_OPEN)->whereNull('archived_at')
+            ->orderBy('eta_from')->orderBy('id')->get()
+            ->map(fn (ProcurementBatch $b) => [
+                'basket' => $b,
+                'title' => $b->title,
+                'stage' => $b->stage ? ($stages[$b->stage] ?? $b->stage) : $b->statusLabel(),
+                'eta' => $b->eta_from ? \App\Services\Baskets\BasketService::arabicRange($b->eta_from, $b->eta_to ?? $b->eta_from) : null,
+                'late' => $b->eta_to && $b->eta_to->lt(today()) && $b->stage !== 'ready',
+            ]);
+    }
+
+    private function shippingList(): string
+    {
+        $list = $this->shippingBaskets();
+        if ($list->isEmpty()) {
+            return '🚚 ما في سلال بالشحن هلق.';
+        }
+        $lines = ['🚚 <b>السلال بالشحن</b>', ''];
+        foreach ($list as $b) {
+            $s = $this->calculator->calculate($b['basket'])['summary'];
+            $lines[] = ($b['late'] ? '🔴 ' : '• ')."<b>{$b['title']}</b>";
+            $lines[] = "   📍 {$b['stage']}".($b['eta'] ? " · الوصول {$b['eta']}" : '').($b['late'] ? ' · متأخرة' : '');
+            $lines[] = "   👥 {$s['customers']} زبونة · 🖼️ {$s['pieces']} قطعة · 📦 ".($s['cartons_count'] ?? '—').' كرتون';
+        }
+        $lines[] = '';
+        $lines[] = 'لتحديث المرحلة افتحي السلة باللوحة.';
+
+        return implode("\n", $lines);
+    }
+
+    /** كل زبونة عليها باقي بالسلال غير المؤرشفة (الأكبر أولاً) */
+    private function owingCustomers(): \Illuminate\Support\Collection
+    {
+        $rows = collect();
+        $baskets = ProcurementBatch::whereNull('archived_at')->with('purchaseRequests.customer')->get();
+        foreach ($baskets as $basket) {
+            $calc = $this->calculator->calculate($basket);
+            foreach ($basket->purchaseRequests as $pr) {
+                $bal = $calc['customers'][$pr->id]['balance_syp'] ?? 0;
+                if ($bal > 0) {
+                    $rows->push(['name' => $pr->customer?->name ?? '—', 'phone' => $pr->customer?->phone, 'balance' => $bal, 'basket' => $basket->title]);
+                }
+            }
+        }
+
+        return $rows->sortByDesc('balance')->values();
+    }
+
+    private function owingList(): string
+    {
+        $rows = $this->owingCustomers();
+        if ($rows->isEmpty()) {
+            return '✅ ما في باقي على حدا.';
+        }
+        $lines = ['⏳ <b>مين عليها باقي</b> — المجموع '.number_format($rows->sum('balance')).' ل.س', ''];
+        foreach ($rows->take(30) as $i => $r) {
+            $lines[] = ($i + 1).'. <b>'.e($r['name']).'</b> — '.number_format($r['balance']).' ل.س'
+                .($r['phone'] ? ' · <code>'.e($r['phone']).'</code>' : '').' · '.e($r['basket']);
+        }
+        if ($rows->count() > 30) {
+            $lines[] = '… و'.($rows->count() - 30).' غيرهن (الكل باللوحة ← الزبائن)';
         }
 
         return implode("\n", $lines);
@@ -956,7 +1113,7 @@ class BasketBot
             return $text;
         }
         foreach ([self::BTN_NEW, self::BTN_BASKET, self::BTN_DONE, self::BTN_CANCEL, self::BTN_SKIP, self::BTN_CLOSE,
-            self::BTN_CONFIRM_CLOSE, self::BTN_SUMMARY, self::BTN_CHANNEL, self::BTN_SHEET, self::BTN_LABELS, self::BTN_FUND, self::BTN_ARCHIVE, self::BTN_FUND_ADD,
+            self::BTN_CONFIRM_CLOSE, self::BTN_SUMMARY, self::BTN_SHIPPING, self::BTN_OWING, self::BTN_MENU, self::BTN_CHANNEL, self::BTN_SHEET, self::BTN_LABELS, self::BTN_FUND, self::BTN_ARCHIVE, self::BTN_FUND_ADD,
             self::BTN_FUND_WITHDRAW, self::BTN_FUND_ADJUST, self::BTN_YES_ARCHIVE, self::BTN_NO] as $button) {
             if ($key($button) === $k) {
                 return $button;
@@ -1008,7 +1165,7 @@ class BasketBot
             "(أو اعملي «تحويل» لمنشور من القناة)\n\n".
             '<b>أو خطوة بخطوة:</b> «'.self::BTN_NEW.'» ← الاسم أو الرقم ← الصور ← «'.self::BTN_DONE."» ← المجموع.\n\n".
             'الباقي بيتحسب لحاله، والعربون بينسجّل دفعة (اكتبي «شام كاش» جنبه إذا انبعت عليه).'.
-            "\n\nبلا رقم؟ بدوّر على الزبونة بالاسم. «".self::BTN_SUMMARY.'» لأرقام اليوم، و«'.self::BTN_CLOSE.'» لتسكير السلة.';
+            "\n\nبلا رقم؟ بدوّر على الزبونة بالاسم. «".self::BTN_SUMMARY.'» لكل الأرقام بنظرة وحدة، و«'.self::BTN_CLOSE.'» لتسكير السلة.';
     }
 
     private function audit(User $user, string $action, int $basketId, array $details): void
