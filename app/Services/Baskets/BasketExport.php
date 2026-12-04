@@ -52,7 +52,7 @@ class BasketExport
         }
         abort_if($rows === [], 404, 'ما في زبائن بهذه السلة.');
 
-        $pdf = $this->mpdf(['format' => [100, 150], 'margin_left' => 0, 'margin_right' => 0, 'margin_top' => 0, 'margin_bottom' => 0]);
+        $pdf = $this->mpdf(['format' => [100, 150], 'margin_left' => 4, 'margin_right' => 4, 'margin_top' => 4, 'margin_bottom' => 3]);
         $date = now()->format('Y/n/j');
         foreach ($rows as $i => $row) {
             if ($i > 0) {
@@ -151,6 +151,7 @@ class BasketExport
                     'unpriced' => $c['unpriced_items'],
                     'credit' => $c['credit_syp'],
                     'basket_title' => $basket->title,
+                    'eta' => $basket->eta_from ? BasketService::arabicRange(Carbon::parse($basket->eta_from), Carbon::parse($basket->eta_to ?? $basket->eta_from)) : null,
                     'items' => $pr->items->values()->map(fn ($it, $k) => [
                         'no' => ($i + 1).'.'.($k + 1),
                         'src' => $it->image_path ? $this->thumb($it->image_path) : null,
