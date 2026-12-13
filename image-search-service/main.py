@@ -76,6 +76,9 @@ def _embed_pil(image) -> np.ndarray:
     inputs = {k: v.to(_device) for k, v in inputs.items()}
     with torch.no_grad():
         feats = _model.get_image_features(**inputs)
+        # transformers 5 returns an output object; the projected embedding is pooler_output
+        if not isinstance(feats, torch.Tensor):
+            feats = feats.pooler_output
         feats = feats / feats.norm(dim=-1, keepdim=True)
     return feats.detach().cpu().numpy().astype("float32")[0]
 
