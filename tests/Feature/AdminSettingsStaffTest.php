@@ -54,7 +54,9 @@ class AdminSettingsStaffTest extends TestCase
             ->assertJsonPath('exchange_rate.set_by', 'المديرة')
             ->assertJsonPath('exchange_rate.history.0.note', 'سعر الأسبوع');
 
-        $basket = $api->postJson('/api/v1/admin/baskets', ['title' => 'سلة'])->assertCreated();
+        // السعر الجديد يُعبّأ مسبقاً بنموذج السلة (يرجع من قائمة السلال) والموظفة هي اللي تثبّته
+        $this->assertEquals(40, $api->getJson('/api/v1/admin/baskets')->json('current_exchange_rate'));
+        $basket = $api->postJson('/api/v1/admin/baskets', ['title' => 'سلة', 'exchange_rate' => 40])->assertCreated();
         $this->assertEquals(40, $basket->json('basket.exchange_rate'));
         $this->assertSame(1, ExchangeRate::where('is_current', true)->count());
     }
@@ -67,7 +69,7 @@ class AdminSettingsStaffTest extends TestCase
             ->assertJsonPath('carton_fee_aed', 180)
             ->assertJsonPath('deposit_percent', 50);
 
-        $id = $api->postJson('/api/v1/admin/baskets', ['title' => 'سلة'])->json('basket.id');
+        $id = $api->postJson('/api/v1/admin/baskets', ['title' => 'سلة', 'exchange_rate' => 38])->json('basket.id');
         $c = $this->user('customer', 'سارة');
         $res = $api->postJson("/api/v1/admin/baskets/$id/customers", ['customer_id' => $c->id, 'items' => [['price_syp' => 10000]]])->assertCreated()
             ->assertJsonPath('summary.carton_fee_aed', 180)

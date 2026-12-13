@@ -49,7 +49,7 @@ class AdminAuditAndRoutesTest extends TestCase
         $admin = $this->user('admin', 'المديرة');
         $api = $this->as($admin);
 
-        $id = $api->postJson('/api/v1/admin/baskets', ['title' => 'سلة'])->json('basket.id');
+        $id = $api->postJson('/api/v1/admin/baskets', ['title' => 'سلة', 'exchange_rate' => 38])->json('basket.id');
         $api->patchJson("/api/v1/admin/baskets/$id", ['cartons_count' => 2])->assertOk();
         $api->putJson('/api/v1/admin/settings/rate', ['rate' => 40])->assertOk();
         $api->getJson('/api/v1/admin/baskets')->assertOk();            // القراءة لا تُسجَّل

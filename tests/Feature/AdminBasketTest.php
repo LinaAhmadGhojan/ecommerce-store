@@ -58,7 +58,7 @@ class AdminBasketTest extends TestCase
 
     private function newBasket(): int
     {
-        return $this->api('POST', '', ['title' => 'سلة كانون', 'starts_at' => today()->toDateString(), 'ends_at' => today()->addDays(7)->toDateString()])
+        return $this->api('POST', '', ['title' => 'سلة كانون', 'starts_at' => today()->toDateString(), 'ends_at' => today()->addDays(7)->toDateString(), 'exchange_rate' => ExchangeRate::current()?->rate ?? 38])
             ->assertCreated()->json('basket.id');
     }
 
@@ -217,6 +217,88 @@ class AdminBasketTest extends TestCase
         // نفس الهاتف مرة ثانية ← نفس الزبونة
         $this->withToken($this->token)->postJson("/api/v1/admin/baskets/$id/customers", ['name' => 'لمى', 'phone' => '0944123456', 'items' => [['price_syp' => 100]]]);
         $this->assertSame(1, User::where('phone', '0944123456')->count());
+    }
+
+    public function test_basket_requires_exchange_rate_and_uses_it(): void
+    {
+        $this->api('POST', '', ['title' => 'بلا سعر'])->assertStatus(422)->assertJsonValidationErrors('exchange_rate');
+
+        $id = $this->api('POST', '', ['exchange_rate' => 41.5])->assertCreated()->assertJsonPath('basket.exchange_rate', 41.5)->json('basket.id');
+
+        // تعديل السعر قبل التسكير
+        $this->api('PATCH', "/$id", ['exchange_rate' => 40])->assertOk()->assertJsonPath('basket.exchange_rate', 40);
+        $this->api('PATCH', "/$id", ['exchange_rate' => ''])->assertStatus(422);
+        $this->api('GET', '')->assertOk()->assertJsonStructure(['data', 'current_exchange_rate']);
+    }
+
+    public function test_customer_currency_prices_convert_to_syp_at_basket_rate(): void
+    {
+        $id = $this->api('POST', '', ['exchange_rate' => 38])->assertCreated()->json('basket.id'); // الدرهم = 38 ل.س، الدولار = 38 × 3.6725 = 139.555
+
+        // دولار: السعر 10$ ← 1396 ل.س (مقرّب)، والمبلغ الكلي 100$ ← 13956
+        $res = $this->withToken($this->token)->postJson("/api/v1/admin/baskets/$id/customers", [
+            'name' => 'دانة', 'currency' => 'USD',
+            'items' => [['price_syp' => 10]],
+        ])->assertCreated()->assertJsonPath('customers.0.currency', 'USD')->assertJsonPath('customers.0.items.0.price_syp', 1396);
+        $this->assertSame(1396, $res->json('customers.0.due_syp'));
+        $this->assertEquals(10.0, $res->json('customers.0.in_currency.due'));
+
+        // نفس الزبونة ثانية بعملة مختلفة ← تحتفظ بعملتها الأولى (دولار)
+        $cust = User::where('name', 'دانة')->firstOrFail();
+        $this->withToken($this->token)->postJson("/api/v1/admin/baskets/$id/customers", [
+            'customer_id' => $cust->id, 'currency' => 'AED', 'items' => [['price_syp' => 10]],
+        ])->assertCreated()->assertJsonPath('customers.0.currency', 'USD')->assertJsonPath('customers.0.due_syp', 2792);
+
+        // دفعة 5$ ← 698 ل.س (5 × 139.555 = 697.775)
+        $prId = PurchaseRequest::firstOrFail()->id;
+        $this->api('POST', "/$id/customers/$prId/payments", ['amount_syp' => 5, 'method' => 'cash'])
+            ->assertCreated()->assertJsonPath('customers.0.paid_syp', 698);
+
+        // درهم: 20 د.إ ← 760 ل.س
+        $this->withToken($this->token)->postJson("/api/v1/admin/baskets/$id/customers", [
+            'name' => 'هبة', 'currency' => 'AED', 'items' => [['price_syp' => 20]],
+        ])->assertCreated();
+        $hiba = collect($this->api('GET', "/$id")->json('customers'))->firstWhere('customer.name', 'هبة');
+        $this->assertSame(760, $hiba['due_syp']);
+        $this->assertSame('AED', $hiba['currency']);
+
+        // الافتراضي ليرة بدون تحويل
+        $this->withToken($this->token)->postJson("/api/v1/admin/baskets/$id/customers", ['name' => 'سلمى', 'items' => [['price_syp' => 500]]])->assertCreated();
+        $salma = collect($this->api('GET', "/$id")->json('customers'))->firstWhere('customer.name', 'سلمى');
+        $this->assertSame('SYP', $salma['currency']);
+        $this->assertSame(500, $salma['due_syp']);
+        $this->assertNull($salma['in_currency']);
+    }
+
+    public function test_basket_customer_info_and_currency_can_be_edited(): void
+    {
+        $id = $this->api('POST', '', ['exchange_rate' => 38])->assertCreated()->json('basket.id');
+        $this->withToken($this->token)->postJson("/api/v1/admin/baskets/$id/customers", ['name' => 'راما', 'phone' => '0911111111', 'items' => [['price_syp' => 1000]]])->assertCreated();
+        User::factory()->create(['phone' => '0922222222']);
+        $pr = PurchaseRequest::firstOrFail();
+
+        $res = $this->api('PATCH', "/$id/customers/{$pr->id}", ['name' => 'راما غوجان', 'phone' => '0933-333-333', 'currency' => 'AED'])->assertOk();
+        $res->assertJsonPath('customers.0.customer.name', 'راما غوجان')->assertJsonPath('customers.0.customer.phone', '0933333333')->assertJsonPath('customers.0.currency', 'AED');
+        // سعر القطعة بالدرهم: 1000 ل.س ÷ 38
+        $this->assertEquals(26.32, $res->json('customers.0.items.0.price_in_currency'));
+
+        // رقم زبونة ثانية مرفوض
+        $this->api('PATCH', "/$id/customers/{$pr->id}", ['phone' => '0922222222'])->assertStatus(422);
+        // تعديل سعر القطعة بعملة الزبونة (الدرهم): 30 د.إ ← 1140 ل.س
+        $itemId = $res->json('customers.0.items.0.id');
+        $this->api('POST', "/$id/items/$itemId", ['price_syp' => 30])->assertOk()->assertJsonPath('customers.0.items.0.price_syp', 1140);
+    }
+
+    public function test_quick_customer_without_phone_is_allowed(): void
+    {
+        $id = $this->newBasket();
+
+        $this->withToken($this->token)->postJson("/api/v1/admin/baskets/$id/customers", [
+            'name' => 'رنا',
+            'items' => [['price_syp' => 500]],
+        ])->assertCreated()->assertJsonPath('customers.0.customer.name', 'رنا')->assertJsonPath('customers.0.customer.phone', null);
+
+        $this->assertNull(User::where('name', 'رنا')->firstOrFail()->phone);
     }
 
     public function test_item_validation_messages_are_arabic(): void
