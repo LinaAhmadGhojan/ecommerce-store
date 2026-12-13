@@ -56,6 +56,8 @@ export type BasketItem = {
   quantity: number;
   price_syp: number | null;
   price_aed: number | null;
+  /** سعر القطعة بعملة الزبونة (null لو ليرة أو بلا سعر) — للتعديل */
+  price_in_currency: number | null;
   sort_status: string;
   unit_syp?: number;
   line_syp?: number;
@@ -76,6 +78,10 @@ export type BasketCustomer = {
   unpriced_items: number;
   agreed_total_syp: number | null;
   pickup_location: string | null;
+  /** عملة الزبونة داخل السلة: الأسعار والدفعات تُدخل بها وتُحوَّل لليرة بسعر صرف السلة */
+  currency: "SYP" | "USD" | "AED";
+  /** ما عليها/دفعته/باقيها بعملتها (null لو ليرة) */
+  in_currency: { due: number; paid: number; balance: number; agreed_total: number | null } | null;
   items: BasketItem[];
   payments: { id: number; amount_syp: number; method: string; status: string; note: string | null; at: string | null }[];
 };
@@ -95,7 +101,14 @@ export type BasketDetail = {
 };
 
 /** نتيجة أي إجراء على السلة — تُعرض في النموذج */
-export type ActionResult = { ok: boolean; message?: string; errors?: Record<string, string> } | undefined;
+export type ActionResult =
+  | { ok: boolean; message?: string; errors?: Record<string, string>; customer?: { id: number; name: string; phone: string | null }; saved?: BasketCustomer }
+  | undefined;
+
+export type Currency = "SYP" | "USD" | "AED";
+/** اسم العملة بالواجهة (ليرة افتراضياً) */
+export const CURRENCY_LABELS: Record<Currency, string> = { SYP: "ل.س", USD: "$ دولار", AED: "د.إ درهم" };
+export const CURRENCY_SHORT: Record<Currency, string> = { SYP: "ل.س", USD: "$", AED: "د.إ" };
 
 export const PAYMENT_METHODS: Record<string, string> = {
   cash: "نقداً",

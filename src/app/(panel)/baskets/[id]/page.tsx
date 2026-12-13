@@ -152,7 +152,7 @@ async function BasketView({ id }: { id: number }) {
         </section>
 
         <aside className="space-y-4">
-          <CartonsForm basketId={b.id} summary={s} locked={!b.is_open} />
+          <CartonsForm basketId={b.id} summary={s} locked={!b.is_open} exchangeRate={b.exchange_rate} />
           {!b.is_open && <StagePanel d={d} />}
           {archive && (
             <div id="archive">

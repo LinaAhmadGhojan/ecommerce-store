@@ -7,7 +7,7 @@ import { btn, FormMessage, inputCls, Label } from "@/components/ui/form";
 import type { BasketSummary } from "@/lib/baskets";
 
 /** عدد الكراتين يُدخل يدوياً — الاقتراح للمساعدة فقط، والشحن يُحسب تلقائياً. */
-export function CartonsForm({ basketId, summary, locked }: { basketId: number; summary: BasketSummary; locked: boolean }) {
+export function CartonsForm({ basketId, summary, locked, exchangeRate }: { basketId: number; summary: BasketSummary; locked: boolean; exchangeRate: number }) {
   const [state, action, pending] = useActionState(updateCartons.bind(null, basketId), undefined);
   const s = summary.suggested_cartons;
 
@@ -19,6 +19,26 @@ export function CartonsForm({ basketId, summary, locked }: { basketId: number; s
       </h2>
       <FormMessage state={state} />
       {locked && <input type="hidden" name="locked" value="1" />}
+      <div>
+        <Label htmlFor="exchange_rate">سعر الدرهم (ل.س لكل 1 د.إ) — إلزامي</Label>
+        <input
+          id="exchange_rate"
+          name="exchange_rate"
+          type="number"
+          inputMode="decimal"
+          step="any"
+          min={0.0001}
+          required={!locked}
+          disabled={locked}
+          key={exchangeRate}
+          defaultValue={exchangeRate}
+          aria-invalid={!!state?.errors?.exchange_rate}
+          className={inputCls}
+        />
+        <p className="mt-1 text-xs text-muted">
+          عليه بيتحسب سعر الشراء بالليرة. تغييره ما بيغيّر الأسعار اللي انكتبت للزبونات بالليرة، بس بيحوّل اللي بيتكتب بعدها بالدولار/الدرهم.
+        </p>
+      </div>
       <div>
         <Label htmlFor="shein_total_aed">سعر طلبية شي إن (د.إ)</Label>
         <input
