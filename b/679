@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+/* اللوحة فاتحة دائماً متل المتجر: dark: بيشتغل بس مع كلاس .dark صريح */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * هوية وصلة — مأخوذة من الشعار المعتمد (wasla-brand/logo-pro/v2)
+ * تيل المتجر: #087B8D (الهيدر) · #1C7282 · #006871   ·   أصفر: #FFC933
+ */
+@theme {
+  --color-brand-50: #f4faf9;
+  --color-brand-100: #e3f4f5;
+  --color-brand-200: #c2e7ea;
+  --color-brand-400: #14a6b1;
+  --color-brand-600: #087b8d;
+  --color-brand-700: #076a79;
+  --color-brand-800: #013e45;
+  --color-brand-900: #013c43;
+  --color-gold-100: #fff6d6;
+  --color-gold-400: #ffc933;
+  --color-gold-600: #ffb800;
+
+  --font-sans: var(--font-cairo), Tahoma, Arial, sans-serif;
+}
+
+:root {
+  --background: #f4faf9;
+  --surface: #ffffff;
+  --foreground: #16302f;
+  --muted: #5a7275;
+  --border: #d7e6e7;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* ── حركات الشعار ── */
+.wasla-check { stroke-dasharray: 280; stroke-dashoffset: 280; animation: wasla-draw 0.7s 0.25s ease-out forwards; }
+.wasla-smile { stroke-dasharray: 125; stroke-dashoffset: 125; animation: wasla-draw 0.6s 0.8s ease-out forwards; }
+.wasla-bag { transform-box: fill-box; transform-origin: 50% 100%; }
+.wasla-logo:hover .wasla-bag { animation: wasla-bob 0.6s ease-in-out; }
+.wasla-underline { transform-origin: right; animation: wasla-grow 0.5s ease-out both; }
+
+@keyframes wasla-draw { to { stroke-dashoffset: 0; } }
+@keyframes wasla-bob {
+  0%, 100% { transform: rotate(0); }
+  30% { transform: rotate(-6deg) translateY(-3%); }
+  60% { transform: rotate(4deg); }
+}
+@keyframes wasla-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wasla-check, .wasla-smile { animation: none; stroke-dashoffset: 0; }
+  .wasla-logo:hover .wasla-bag, .wasla-underline { animation: none; }
+}
