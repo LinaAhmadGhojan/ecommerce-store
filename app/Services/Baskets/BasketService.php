@@ -35,6 +35,37 @@ class BasketService
     // ── السلة ─────────────────────────────────────────
 
     /** سلة جديدة: الاسم والتاريخان فقط. سعر الصرف والرسوم وسعر الكرتون تُثبَّت من الإعدادات الحالية. */
+    /** عملات الزبونة داخل السلة. */
+    public const CURRENCIES = ['SYP', 'USD', 'AED'];
+
+    /** كم ليرة بالوحدة الواحدة من العملة، بسعر صرف السلة (الدولار = سعر الدرهم × 3.6725). */
+    public function sypPerUnit(ProcurementBatch $basket, string $currency): float
+    {
+        return match ($currency) {
+            'AED' => (float) $basket->exchange_rate,
+            'USD' => (float) $basket->exchange_rate * (float) config('currency.aed_per_usd', 3.6725),
+            default => 1.0,
+        };
+    }
+
+    /** مبلغ بعملة الزبونة ← ليرة (مقرّبة). null يبقى null. */
+    public function toSyp(ProcurementBatch $basket, string $currency, float|int|string|null $amount): ?int
+    {
+        if ($amount === null || $amount === '') {
+            return null;
+        }
+
+        return (int) round((float) $amount * $this->sypPerUnit($basket, $currency));
+    }
+
+    /** ليرة ← عملة الزبونة (لعرض ما عليها وما دفعته بعملتها). */
+    public function fromSyp(ProcurementBatch $basket, string $currency, float|int $syp): float
+    {
+        $per = $this->sypPerUnit($basket, $currency);
+
+        return $per > 0 ? round($syp / $per, 2) : 0.0;
+    }
+
     public function create(array $data, ?User $by): ProcurementBatch
     {
         $starts = isset($data['starts_at']) ? Carbon::parse($data['starts_at']) : today();
@@ -46,7 +77,8 @@ class BasketService
             'status' => ProcurementBatch::STATUS_OPEN,
             'starts_at' => $starts,
             'ends_at' => $ends,
-            'exchange_rate' => $this->currency->currentAedToSypRate(),
+            // سعر الدرهم تدخله الموظفة عند إنشاء السلة (بدونه: آخر سعر من الإعدادات، مثلاً للبوت)
+            'exchange_rate' => isset($data['exchange_rate']) ? (float) $data['exchange_rate'] : $this->currency->currentAedToSypRate(),
             'carton_fee_aed' => app(\App\Services\Admin\PanelSettings::class)->cartonFeeAed(),
             'product_fee_syp' => $this->currency->productFeeAed(),
             'accessory_fee_syp' => $this->currency->accessoryFeeAed(),
@@ -98,6 +130,7 @@ class BasketService
                 'admin_notes' => $note,
                 'customer_approved_at' => now(),
                 'quoted_at' => now(),
+                'currency' => in_array($terms['currency'] ?? null, self::CURRENCIES, true) ? $terms['currency'] : 'SYP',
             ]);
 
             // المبلغ الكلي المتفق عليه («السعر 122 الف»): طلب ثانٍ لنفس الزبونة يُضاف على مبلغها

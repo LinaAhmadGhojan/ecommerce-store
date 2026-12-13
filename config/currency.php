@@ -14,6 +14,9 @@ return [
      * Example: 20 د.إ × 38 + 75.
      * Editable from Admin → سعر الصرف.
      */
+    /** الدرهم مربوط بالدولار رسمياً: 1 دولار = 3.6725 درهم. سعر الدولار للزبونة = سعر صرف السلة للدرهم × هذا الرقم. */
+    'aed_per_usd' => (float) env('CURRENCY_AED_PER_USD', 3.6725),
+
     'product_fee_aed' => (float) env('WASLA_PRODUCT_FEE_AED', 75),
     'accessory_fee_aed' => (float) env('WASLA_ACCESSORY_FEE_AED', 50),
 

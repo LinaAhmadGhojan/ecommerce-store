@@ -352,6 +352,6 @@ class OrderController extends Controller
             return null;
         }
 
-        return str_starts_with($path, 'http') ? $path : Storage::disk('public')->url($path);
+        return str_starts_with($path, 'http') ? $path : asset('storage/'.ltrim($path, '/'));
     }
 }

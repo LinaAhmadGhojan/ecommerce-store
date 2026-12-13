@@ -45,7 +45,7 @@ class SortingController extends Controller
                     'waybill' => $pr->waybill,
                     'items' => $pr->items->map(fn (PurchaseRequestItem $it) => [
                         'id' => $it->id,
-                        'image_url' => $it->image_path ? Storage::disk('public')->url($it->image_path) : null,
+                        'image_url' => $it->image_path ? asset('storage/'.$it->image_path) : null,
                         'quantity' => $it->quantity,
                         'price_syp' => $it->price_syp !== null ? (int) round((float) $it->price_syp) : null,
                         'sort_status' => $it->sort_status,

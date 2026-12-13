@@ -53,7 +53,7 @@ class AdminMarketersTest extends TestCase
     private function closedBasket(): int
     {
         $api = $this->as($this->admin);
-        $id = $api->postJson('/api/v1/admin/baskets', ['title' => 'سلة'])->json('basket.id');
+        $id = $api->postJson('/api/v1/admin/baskets', ['title' => 'سلة', 'exchange_rate' => 38])->json('basket.id');
         $sara = $this->user('customer', 'سارة', $this->nour->id);
         $reem = $this->user('customer', 'ريم');
         $api->postJson("/api/v1/admin/baskets/$id/customers", ['customer_id' => $sara->id, 'items' => [['price_syp' => 100000]]])->assertCreated();
