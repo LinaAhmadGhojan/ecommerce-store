@@ -7,7 +7,7 @@ export const inputCls =
 export const btn = {
   primary:
     "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 font-bold text-white transition hover:bg-brand-800 disabled:opacity-60",
-  gold: "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gold-400 px-4 font-bold text-brand-900 transition hover:bg-gold-600 hover:text-white disabled:opacity-60",
+  gold: "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 font-bold text-white transition hover:bg-brand-700 disabled:opacity-60",
   ghost:
     "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-4 font-semibold transition hover:bg-brand-50 disabled:opacity-60 dark:hover:bg-white/5",
   danger:

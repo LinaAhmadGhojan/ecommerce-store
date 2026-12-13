@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { WaslaMark } from "@/components/brand/WaslaMark";
+import { WaslaLogo } from "@/components/brand/WaslaLogo";
 import { getCurrentUser } from "@/lib/dal";
 import { LoginForm } from "./LoginForm";
 
@@ -13,14 +13,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next, expired } = await searchParams;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-brand-800 to-brand-900 px-4 py-10">
+    <main className="flex min-h-screen items-center justify-center bg-brand-600 px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center gap-3 text-white">
-          <WaslaMark light className="h-16 w-16" />
-          <div className="text-center">
-            <h1 className="text-2xl font-extrabold">وصلة</h1>
-            <p className="text-sm text-white/70">لوحة الإدارة</p>
-          </div>
+          <h1 className="sr-only">وصلة</h1>
+          <WaslaLogo light className="h-20 w-auto" />
+          <p className="text-sm font-semibold text-white/80">لوحة الإدارة</p>
         </div>
 
         <div className="rounded-2xl bg-surface p-6 shadow-xl">
