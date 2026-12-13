@@ -5,16 +5,16 @@
 
 /*
  * هوية وصلة — مأخوذة من الشعار المعتمد (wasla-brand/logo-pro/v2)
- * تيل المتجر: #087B8D (الهيدر) · #1C7282 · #006871   ·   أصفر: #FFC933
+ * تيل الشعار: #0D8693 ← #00707A ← #00535D   ·   أصفر: #FFC933
  */
 @theme {
   --color-brand-50: #f4faf9;
   --color-brand-100: #e3f4f5;
   --color-brand-200: #c2e7ea;
   --color-brand-400: #14a6b1;
-  --color-brand-600: #087b8d;
-  --color-brand-700: #076a79;
-  --color-brand-800: #013e45;
+  --color-brand-600: #0d8693;
+  --color-brand-700: #00707a;
+  --color-brand-800: #00535d;
   --color-brand-900: #013c43;
   --color-gold-100: #fff6d6;
   --color-gold-400: #ffc933;

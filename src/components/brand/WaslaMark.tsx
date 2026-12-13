@@ -12,7 +12,7 @@ export function WaslaMark({
   light?: boolean;
   ring?: boolean;
 }) {
-  const body = light ? "#ffffff" : "#087B8D";
+  const body = light ? "#ffffff" : "#0D8693";
   return (
     <svg viewBox={ring ? "170 100 660 660" : "240 150 520 560"} className={`wasla-mark ${className}`} aria-hidden="true">
       {ring && (
@@ -20,8 +20,8 @@ export function WaslaMark({
           cx="500"
           cy="430"
           r="318"
-          fill={light ? "rgba(255,255,255,0.16)" : "rgba(8,123,141,0.10)"}
-          stroke={light ? "rgba(255,255,255,0.35)" : "rgba(8,123,141,0.30)"}
+          fill={light ? "rgba(255,255,255,0.16)" : "rgba(13,134,147,0.10)"}
+          stroke={light ? "rgba(255,255,255,0.35)" : "rgba(13,134,147,0.30)"}
           strokeWidth="6"
         />
       )}
