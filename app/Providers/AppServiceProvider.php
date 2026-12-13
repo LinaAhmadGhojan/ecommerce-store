@@ -54,6 +54,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // APP_DEBUG على الإنتاج بيكشف الكود والإعدادات بصفحات الأخطاء — نسجّل تحذير واضح
+        if ($this->app->isProduction() && config('app.debug')) {
+            \Illuminate\Support\Facades\Log::critical('APP_DEBUG is true in production: set APP_DEBUG=false in .env');
+        }
+
         ResetPassword::createUrlUsing(function (object $notifiable, string $token) {
             return url('/reset-password?token='.$token.'&email='.urlencode($notifiable->getEmailForPasswordReset()));
         });

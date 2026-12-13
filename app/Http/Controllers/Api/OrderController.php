@@ -278,7 +278,7 @@ class OrderController extends Controller
 
     public function verifyOtp(Request $request, Order $order)
     {
-        $this->authorize('view', $order);
+        $this->authorize('deliver', $order);
         $request->validate(['otp' => 'required|string']);
         $this->delivery->verifyOtp($order, $request->otp, $request->user());
 

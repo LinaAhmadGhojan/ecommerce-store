@@ -19,6 +19,9 @@ use Illuminate\Validation\ValidationException;
  */
 class OrderDeliveryService
 {
+    /** أقصى محاولات غلط لرمز الاستلام قبل ما ينقفل */
+    public const MAX_OTP_ATTEMPTS = 5;
+
     /** حالات تظهر للأدمن في القائمة */
     public const STATUSES = [
         'pending' => 'بانتظار التأكيد',
@@ -534,7 +537,14 @@ class OrderDeliveryService
             return $order;
         }
 
-        if ((string) $order->delivery_otp !== trim($otp)) {
+        // بعد 5 محاولات غلط ينقفل الرمز (منع التخمين) — الإدارة بتعيد توليده أو بتأكد التسليم يدوياً
+        if ((int) $order->delivery_otp_attempts >= self::MAX_OTP_ATTEMPTS) {
+            throw ValidationException::withMessages([
+                'otp' => 'تجاوزت عدد المحاولات المسموح. تواصل مع الإدارة.',
+            ]);
+        }
+
+        if (! hash_equals((string) $order->delivery_otp, trim($otp))) {
             $order->increment('delivery_otp_attempts');
             throw ValidationException::withMessages([
                 'otp' => 'رمز الاستلام غير صحيح.',
