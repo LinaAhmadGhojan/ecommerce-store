@@ -3,6 +3,26 @@
     $mm = fn ($px) => round($px * 100 / 812, 2).'mm';
     $pt = fn ($px) => round($px * 0.3488, 1).'pt';
     $n = fn ($v) => number_format((int) $v);
+    // المبلغ بالحكي متل الليبل الأصلي: 1427000 ← «مليون و 427 الف»
+    $words = function ($v) {
+        $v = (int) round((float) $v);
+        if ($v <= 0) {
+            return '';
+        }
+        $m = intdiv($v, 1000000);
+        $k = intdiv($v % 1000000, 1000);
+        $u = $v % 1000;
+        $parts = [];
+        if ($m) { $parts[] = $m === 1 ? 'مليون' : $m.' مليون'; }
+        if ($k) { $parts[] = $k.' الف'; }
+        if ($u) { $parts[] = (string) $u; }
+
+        return implode(' و ', $parts);
+    };
+    // «درعا-جاسم» ← المحافظة «درعا» والعنوان كامل
+    $pickup = trim((string) $r['pickup']);
+    $governorate = $pickup !== '' ? trim(preg_split('/\s*[-–،,]\s*/u', $pickup)[0]) : '';
+    $ship = trim(($r['carrier'] ?? '').($r['waybill'] ? ' · '.$r['waybill'] : ''), ' ·');
     $full = $r['balance'] <= 0 && $r['due'] > 0;
     // أبيض وأسود للطابعة الحرارية (الأساس) — أو ملوّن متل المولّد
     $bw = $bw ?? false;
@@ -27,11 +47,9 @@
     $rows = [
         ['الاسم', $r['name'], false],
         ['الهاتف', $r['phone'], true],
-        ['الاستلام', $r['pickup'], false],
-        ($r['carrier'] || $r['waybill'])
-            ? ['الشحن', trim(($r['carrier'] ?? '').($r['waybill'] ? ' · '.$r['waybill'] : ''), ' ·'), false]
-            : ['القطع', $r['pieces'].' قطعة', false],
-        ['ملاحظات', $r['note'], false],
+        ['المحافظة', $governorate, false],
+        ['العنوان', $pickup, false],
+        ['ملاحظات', trim(implode(' · ', array_filter([$r['note'], $ship]))), false],
     ];
     $abs = fn ($x, $y, $w, $h) => "position:absolute;left:{$mm($x)};top:{$mm($y)};width:{$mm($w)};height:{$mm($h)};";
 @endphp
@@ -49,16 +67,20 @@
 <div style="{{ $abs(62, 104, 300, 34) }} text-align: left; color: {{ $c['headInk'] }}; font-size: {{ $pt(25) }};" class="num"><bdo dir="ltr">+963 939 052 948</bdo></div>
 
 {{-- رقم الطلب والتاريخ --}}
-<div style="{{ $abs(330, 190, 452, 50) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(34) }};">رقم الطلب: <span class="num" style="font-size: {{ $pt(30) }};"><bdo dir="ltr">{{ $r['no'] }}</bdo></span></div>
-<div style="{{ $abs(30, 190, 300, 50) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(34) }};">التاريخ: <span class="num" style="font-size: {{ $pt(24) }};"><bdo dir="ltr">{{ $date }}</bdo></span></div>
-<div style="{{ $abs(30, 240, 752, 3) }} background: {{ $c['line'] }};"></div>
+{{-- رقم الطلب والتاريخ: كل قيمة فوق خط متل الفورم --}}
+<div style="{{ $abs(600, 188, 182, 50) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(34) }};">رقم الطلب:</div>
+<div style="{{ $abs(352, 192, 240, 44) }} text-align: left; font-family: mont; font-weight: bold; font-size: {{ $pt(30) }};"><bdo dir="ltr">{{ $r['no'] }}</bdo></div>
+<div style="{{ $abs(352, 236, 240, 3) }} background: {{ $c['line'] }};"></div>
+<div style="{{ $abs(214, 188, 130, 50) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(34) }};">التاريخ:</div>
+<div style="{{ $abs(30, 196, 180, 40) }} text-align: center; font-family: mont; font-weight: bold; font-size: {{ $pt(24) }};"><bdo dir="ltr">{{ $date }}</bdo></div>
+<div style="{{ $abs(30, 236, 180, 3) }} background: {{ $c['line'] }};"></div>
 
 {{-- المستلمة --}}
 <div style="{{ $abs(30, 258, 752, 454) }} background: #fff; border: {{ $mm(5) }} solid {{ $c['line'] }}; border-radius: {{ $mm(26) }};"></div>
-<div style="{{ $abs(400, 280, 349, 56) }} background: {{ $c['chip'] }}; color: {{ $c['chipInk'] }}; border-radius: {{ $mm(14) }}; text-align: center; font-family: cairoblack; font-size: {{ $pt(34) }}; line-height: 1.5;">إلى: المستلمة / المستلم</div>
+<div style="{{ $abs(350, 278, 399, 62) }} background: {{ $c['chip'] }}; color: {{ $c['chipInk'] }}; border-radius: {{ $mm(14) }}; text-align: center; font-family: cairoblack; font-size: {{ $pt(37) }}; line-height: 1.5;">إلى: المستلمة / المستلم</div>
 @foreach ($rows as $i => [$label, $value, $isNum])
     @php($top = 340 + $i * 70)
-    <div style="{{ $abs(600, $top + 8, 149, 56) }} text-align: right; font-weight: bold; font-size: {{ $pt(32) }};">{{ $label }}</div>
+    <div style="{{ $abs(600, $top + 8, 149, 56) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(32) }};">{{ $label }}</div>
     <div style="{{ $abs(63, $top + 6, 524, 54) }} text-align: right; font-weight: bold; font-size: {{ $pt(mb_strlen((string) $value) > 28 ? 24 : 32) }}; overflow: hidden;" @class(['num' => $isNum])>@if ($isNum)<bdo dir="ltr">{{ $value }}</bdo>@else{{ $value }}@endif</div>
     <div style="{{ $abs(63, $top + 62, 524, 3) }} background: {{ $c['line'] }};"></div>
 @endforeach
@@ -68,12 +90,13 @@
 @foreach ([['المبلغ الكلي', $r['due']], ['المدفوع', $r['paid']]] as $i => [$label, $amount])
     @php($right = 749 - $i * 351)
     <div style="{{ $abs($right - 335, 742, 335, 44) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(30) }};">{{ $label }}</div>
-    <div style="{{ $abs($right - 335, 790, 335, 58) }} border: {{ $mm($i === 0 ? 4 : 3) }} solid {{ $c['line'] }}; border-radius: {{ $mm(14) }}; {{ $i === 0 ? $c['hi'] : '' }} text-align: center; font-family: cairoblack; font-size: {{ $pt(30) }}; line-height: 1.45;">{{ $n($amount) }} ل.س</div>
+    @php($say = $words($amount))
+    <div style="{{ $abs($right - 335, 790, 335, 58) }} border: {{ $mm($i === 0 ? 4 : 3) }} solid {{ $c['line'] }}; border-radius: {{ $mm(14) }}; {{ $i === 0 ? $c['hi'] : '' }} text-align: center; font-family: cairoblack; font-size: {{ $pt(mb_strlen($say) > 18 ? 24 : 30) }}; line-height: {{ mb_strlen($say) > 18 ? 1.8 : 1.45 }};">{{ $say !== '' ? $say : 'ل.س' }}</div>
 @endforeach
 <div style="{{ $abs(711, 868, 38, 38) }}"><img src="{{ $uri($full ? $tick : $box) }}" style="width: {{ $mm(38) }}; height: {{ $mm(38) }};"></div>
 <div style="{{ $abs(470, 860, 230, 50) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(34) }};">مدفوع كامل</div>
 <div style="{{ $abs(368, 868, 38, 38) }}"><img src="{{ $uri($full ? $box : $tick) }}" style="width: {{ $mm(38) }}; height: {{ $mm(38) }};"></div>
-<div style="{{ $abs(40, 860, 316, 50) }} text-align: right; font-family: cairoblack; font-size: {{ $pt($full ? 34 : 30) }};">{{ $full ? 'دفع عند الاستلام' : 'الباقي '.$n($r['balance']) }}</div>
+<div style="{{ $abs(40, 860, 316, 50) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(34) }};">دفع عند الاستلام</div>
 
 {{-- الفوتر --}}
 <div style="{{ $abs(30, 940, 752, 248) }} {!! $c['foot'] !!} border-radius: {{ $mm(26) }};"></div>
