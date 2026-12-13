@@ -5,7 +5,8 @@ import { resolveChannelMode } from './channel';
 export function resolveMobileNavState(pathname = window.location.pathname) {
   const path = pathname || '/';
 
-  if (path.startsWith('/admin')) {
+  // Checkout has its own sticky «تأكيد الطلب» bar, like Shein — no tab bar there.
+  if (path.startsWith('/admin') || path.startsWith('/checkout')) {
     return null;
   }
 

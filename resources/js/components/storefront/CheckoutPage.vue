@@ -16,176 +16,117 @@
       </div>
       <div v-else class="checkout-grid">
         <div class="checkout-main">
-          <nav class="steps" aria-label="خطوات الدفع">
-            <button type="button" class="step" :class="{ active: step === 'choose', done: stepIndex > 0 }" @click="goStep('choose')">
-              <span class="n">1</span> اختيار العنوان
-            </button>
-            <span class="sep" />
-            <button type="button" class="step" :class="{ active: step === 'map', done: stepIndex > 1 }" @click="tryGoMap">
-              <span class="n">2</span> الخريطة
-            </button>
-            <span class="sep" />
-            <button type="button" class="step" :class="{ active: step === 'payment', done: stepIndex > 2 }" @click="tryGoPayment">
-              <span class="n">3</span> الدفع
-            </button>
-          </nav>
-
-          <!-- 1. Choose address -->
-          <section v-if="step === 'choose'" class="checkout-section">
-            <h2>اختاري عنوان التوصيل</h2>
-            <p class="muted">تقدري تحفظي عدة عناوين (بيت / عمل / آخر) وتختاري واحداً للطلب.</p>
-
-            <div v-if="addresses.length" class="address-list">
-              <label
-                v-for="addr in addresses"
-                :key="addr.id"
-                class="address-option"
-                :class="{ selected: selectedAddressId === addr.id }"
-              >
-                <input type="radio" :value="addr.id" v-model="selectedAddressId" />
-                <div class="addr-body">
-                  <div class="addr-top">
-                    <strong>{{ addr.label || addr.label_type_ar || addr.recipient_name }}</strong>
-                    <span v-if="addr.is_default" class="badge">افتراضي</span>
-                  </div>
-                  <p>{{ addr.recipient_name }} · {{ addr.phone }}</p>
-                  <p>{{ addr.street_address }} — {{ [addr.state, addr.city].filter(Boolean).join(' · ') }}</p>
-                  <p v-if="addr.courier_notes" class="notes-line">ملاحظات المندوب: {{ addr.courier_notes }}</p>
-                  <p class="pin-line" :class="{ ok: addr.has_coordinates }">
-                    {{ addr.has_coordinates ? 'الموقع محدد على الخريطة' : 'يحتاج تحديد موقع على الخريطة' }}
-                  </p>
-                </div>
-              </label>
-            </div>
-            <p v-else class="muted">ما في عناوين محفوظة بعد.</p>
-
-            <div class="row-actions">
-              <button type="button" class="btn btn-secondary" @click="startNewAddress">+ عنوان جديد</button>
-              <button
-                v-if="selectedAddress"
-                type="button"
-                class="btn btn-ghost"
-                @click="startEditSelected"
-              >
-                تعديل العنوان المختار
+          <!-- Address: the default one is already chosen; «تغيير» opens a picker -->
+          <section class="checkout-section address-section">
+            <div class="section-head">
+              <h2>عنوان التوصيل</h2>
+              <button v-if="addresses.length" type="button" class="linkish" @click="openSheet('list')">
+                تغيير
               </button>
             </div>
 
             <button
+              v-if="selectedAddress"
               type="button"
-              class="btn btn-primary next-btn"
-              :disabled="!selectedAddressId && !creatingNew"
-              @click="goToMapStep"
+              class="addr-card"
+              @click="openSheet('list')"
             >
-              التالي: تحديد الموقع على الخريطة
+              <span class="addr-pin" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>
+              </span>
+              <span class="addr-body">
+                <span class="addr-top">
+                  <strong>{{ selectedAddress.recipient_name }}</strong>
+                  <span class="addr-phone" dir="ltr">{{ selectedAddress.phone }}</span>
+                  <span class="badge">{{ selectedAddress.label || selectedAddress.label_type_ar }}</span>
+                </span>
+                <span class="addr-line">
+                  {{ [selectedAddress.city, selectedAddress.state].filter(Boolean).join(' · ') }} — {{ selectedAddress.street_address }}
+                </span>
+              </span>
+              <span class="chev" aria-hidden="true">‹</span>
             </button>
-            <p v-if="stepError" class="feedback error">{{ stepError }}</p>
-          </section>
 
-          <!-- 2. Map + address details -->
-          <section v-else-if="step === 'map'" class="checkout-section">
-            <h2>{{ mapMode === 'new' ? 'عنوان جديد على الخريطة' : 'أكّدي الموقع على الخريطة' }}</h2>
-            <p class="muted">حرّكي الدبوس أو استخدمي GPS، وأضيفي ملاحظات للمندوب إن لزم.</p>
-
-            <AddressForm
-              :key="formKey"
-              :initial="mapFormInitial"
-              :saving="savingAddress"
-              :error="addressError"
-              :show-cancel="true"
-              :submit-label="mapMode === 'new' ? 'حفظ ومتابعة للدفع' : 'تحديث ومتابعة للدفع'"
-              title=""
-              @submit="saveAddressFromMap"
-              @cancel="step = 'choose'"
-            />
-          </section>
-
-          <!-- 3. Payment + extras -->
-          <section v-else class="checkout-section">
-            <div class="selected-addr-summary" v-if="selectedAddress">
-              <strong>التوصيل إلى:</strong>
-              <span>{{ selectedAddress.label || selectedAddress.label_type_ar }} — {{ selectedAddress.street_address }}, {{ selectedAddress.city }}</span>
-              <button type="button" class="linkish" @click="step = 'choose'">تغيير</button>
+            <div v-if="selectedAddress && !selectedAddress.has_coordinates" class="pin-warning">
+              <span>الموقع مش محدد على الخريطة، والمندوب بحاجته.</span>
+              <button type="button" class="btn btn-ghost sm" @click="editAddress(selectedAddress)">حدّدي الموقع</button>
             </div>
 
+            <div v-if="!addresses.length" class="inline-form">
+              <p class="muted">أضيفي عنوان التوصيل مرة وحدة، وبيتحفظ للطلبات الجاية.</p>
+              <AddressForm
+                :key="formKey"
+                :initial="formInitial"
+                :saving="savingAddress"
+                :error="addressError"
+                :show-cancel="false"
+                submit-label="حفظ العنوان"
+                title=""
+                @submit="saveAddress"
+              />
+            </div>
+          </section>
+
+          <!-- Items preview -->
+          <section class="checkout-section">
+            <div class="section-head">
+              <h2>القطع ({{ itemsCount }})</h2>
+              <a href="/cart" class="linkish">تعديل السلة</a>
+            </div>
+            <div class="items-strip">
+              <div v-for="item in cartItems" :key="'l' + item.id" class="strip-item">
+                <img v-if="itemImage(item)" :src="itemImage(item)" :alt="item.product?.name" loading="lazy" />
+                <span v-if="item.quantity > 1" class="qty-chip">×{{ item.quantity }}</span>
+                <span v-if="variantLabel(item)" class="var-chip">{{ variantLabel(item) }}</span>
+              </div>
+              <div v-for="item in guestExternalItems" :key="'e' + item.id" class="strip-item">
+                <img v-if="item.image" :src="item.image" :alt="item.product_name" loading="lazy" />
+                <span v-if="item.quantity > 1" class="qty-chip">×{{ item.quantity }}</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Shipping -->
+          <section class="checkout-section">
             <h2>طريقة الشحن</h2>
-            <div class="payment-list">
+            <div class="choice-list">
               <label
                 v-for="(m, key) in shippingMethods"
                 :key="key"
-                class="payment-option"
+                class="choice"
                 :class="{ selected: shippingMethod === key }"
               >
                 <input type="radio" :value="key" v-model="shippingMethod" />
-                <div class="payment-option-body">
+                <span class="choice-body">
                   <strong>{{ m.label }}</strong>
-                  <p>{{ m.eta }} · {{ m.fee > 0 ? formatSyp(aedToSypAmount(m.fee, 'product')) : 'مجاني' }}</p>
-                </div>
+                  <span>{{ m.eta }}</span>
+                </span>
+                <span class="choice-price">{{ m.fee > 0 ? formatSyp(aedToSypAmount(m.fee, 'product')) : 'مجاني' }}</span>
               </label>
             </div>
+          </section>
 
-            <h2>كوبون / محفظة / نقاط</h2>
-            <div class="extras-box">
-              <div class="coupon-row">
-                <input v-model="couponCode" type="text" placeholder="كود الخصم" dir="ltr" :disabled="!!appliedCoupon" />
-                <button v-if="!appliedCoupon" type="button" class="btn btn-secondary sm" @click="applyCoupon">تطبيق</button>
-                <button v-else type="button" class="btn btn-ghost sm" @click="clearCoupon">إزالة</button>
-              </div>
-              <p v-if="couponMsg" class="hint" :class="{ err: couponError }">{{ couponMsg }}</p>
-              <label class="wallet-row">
-                <span>استخدام رصيد المحفظة (متاح {{ formatSyp(walletAvailable) }})</span>
-                <input v-model.number="walletAmountSyp" type="number" min="0" :max="walletAvailable" step="1" />
-              </label>
-              <label class="wallet-row">
-                <span>استخدام نقاط (1 نقطة = 1 ل.س)</span>
-                <input v-model.number="pointsUsed" type="number" min="0" step="1" />
-              </label>
-            </div>
-
-            <h2>ملاحظات الطلب</h2>
-            <textarea v-model="customerNotes" class="notes-area" rows="2" placeholder="ملاحظات للتوصيل أو الطلب…"></textarea>
-
-            <h2>هدية؟</h2>
-            <label class="gift-toggle">
-              <input type="checkbox" v-model="isGift" />
-              <span>هذا الطلب هدية</span>
-            </label>
-            <div v-if="isGift" class="gift-box">
-              <label class="gift-toggle">
-                <input type="checkbox" v-model="giftWrapping" />
-                <span>تغليف هدية (+{{ formatSyp(aedToSypAmount(giftWrapFee, 'product')) }})</span>
-              </label>
-              <label>اسم المستلم<input v-model="giftRecipientName" type="text" /></label>
-              <label>هاتف المستلم<input v-model="giftRecipientPhone" type="text" dir="ltr" /></label>
-              <label>عنوان المستلم<textarea v-model="giftRecipientAddress" rows="2"></textarea></label>
-              <label>رسالة الهدية<textarea v-model="giftMessage" rows="2" placeholder="كل عام وأنتِ بخير…"></textarea></label>
-            </div>
-
+          <!-- Payment -->
+          <section class="checkout-section">
             <h2>طريقة الدفع</h2>
-            <div class="payment-list">
+            <div class="choice-list">
               <label
                 v-for="(label, key) in filteredPaymentMethods"
                 :key="key"
-                class="payment-option"
+                class="choice"
                 :class="{ selected: paymentMethod === key }"
               >
                 <input type="radio" :value="key" v-model="paymentMethod" />
-                <img
-                  v-if="paymentIcons[key]"
-                  :src="paymentIcons[key]"
-                  :alt="label"
-                  class="pay-icon"
-                />
-                <div class="payment-option-body">
+                <img v-if="paymentIcons[key]" :src="paymentIcons[key]" :alt="label" class="pay-icon" />
+                <span class="choice-body">
                   <strong>{{ label }}</strong>
-                  <p v-if="paymentAccounts[key]" class="account-hint">{{ paymentAccounts[key] }}</p>
-                  <p v-if="paymentInstructions[key]">{{ fillAmount(paymentInstructions[key]) }}</p>
-                </div>
+                  <span v-if="paymentAccounts[key]" class="account-hint">{{ paymentAccounts[key] }}</span>
+                  <span v-if="paymentMethod === key && paymentInstructions[key]">{{ fillAmount(paymentInstructions[key]) }}</span>
+                </span>
               </label>
             </div>
 
             <div class="proof-box" :class="{ 'has-error': !!proofError }" v-if="needsProofBox">
-              <h3>إثبات الدفع</h3>
               <p class="proof-rule">{{ proofHint }}</p>
 
               <label v-if="allowsCode" :class="{ 'label-error': !!proofError && proofErrorField === 'code' }">
@@ -216,13 +157,55 @@
               <p v-if="receiptFile" class="file-name">تم اختيار: {{ receiptFile.name }}</p>
               <p v-if="proofError" class="field-error" role="alert">{{ proofError }}</p>
             </div>
-            <div class="proof-box soft" v-else-if="paymentMethod">
-              <p class="proof-rule">{{ proofHint }}</p>
-            </div>
+            <p class="proof-rule soft" v-else-if="paymentMethod">{{ proofHint }}</p>
+          </section>
 
-            <div class="row-actions">
-              <button type="button" class="btn btn-ghost" @click="step = 'map'">رجوع للخريطة</button>
-            </div>
+          <!-- Optional extras, folded away like Shein -->
+          <section class="checkout-section extras">
+            <details :open="!!appliedCoupon">
+              <summary>
+                <span>كوبون الخصم</span>
+                <em v-if="appliedCoupon" class="ok">{{ appliedCoupon.code }} −{{ formatSyp(appliedCoupon.discount_syp) }}</em>
+              </summary>
+              <div class="coupon-row">
+                <input v-model="couponCode" type="text" placeholder="كود الخصم" dir="ltr" :disabled="!!appliedCoupon" />
+                <button v-if="!appliedCoupon" type="button" class="btn btn-secondary sm" @click="applyCoupon">تطبيق</button>
+                <button v-else type="button" class="btn btn-ghost sm" @click="clearCoupon">إزالة</button>
+              </div>
+              <p v-if="couponMsg" class="hint" :class="{ err: couponError, okmsg: !couponError }">{{ couponMsg }}</p>
+            </details>
+            <details v-if="walletAvailable > 0 || pointsUsed > 0">
+              <summary><span>المحفظة والنقاط</span><em>متاح {{ formatSyp(walletAvailable) }}</em></summary>
+              <label class="wallet-row">
+                <span>استخدام رصيد المحفظة</span>
+                <input v-model.number="walletAmountSyp" type="number" min="0" :max="walletAvailable" step="1" />
+              </label>
+              <label class="wallet-row">
+                <span>استخدام نقاط (1 نقطة = 1 ل.س)</span>
+                <input v-model.number="pointsUsed" type="number" min="0" step="1" />
+              </label>
+            </details>
+            <details>
+              <summary><span>ملاحظات الطلب</span><em v-if="customerNotes.trim()">✓</em></summary>
+              <textarea v-model="customerNotes" class="notes-area" rows="2" placeholder="ملاحظات للتوصيل أو الطلب…"></textarea>
+            </details>
+            <details :open="isGift">
+              <summary><span>إرسال كهدية</span><em v-if="isGift">✓</em></summary>
+              <label class="gift-toggle">
+                <input type="checkbox" v-model="isGift" />
+                <span>هذا الطلب هدية</span>
+              </label>
+              <div v-if="isGift" class="gift-box">
+                <label class="gift-toggle">
+                  <input type="checkbox" v-model="giftWrapping" />
+                  <span>تغليف هدية (+{{ formatSyp(aedToSypAmount(giftWrapFee, 'product')) }})</span>
+                </label>
+                <label>اسم المستلم<input v-model="giftRecipientName" type="text" /></label>
+                <label>هاتف المستلم<input v-model="giftRecipientPhone" type="text" dir="ltr" /></label>
+                <label>عنوان المستلم<textarea v-model="giftRecipientAddress" rows="2"></textarea></label>
+                <label>رسالة الهدية<textarea v-model="giftMessage" rows="2" placeholder="كل عام وأنتِ بخير…"></textarea></label>
+              </div>
+            </details>
           </section>
         </div>
 
@@ -270,25 +253,80 @@
             <span>{{ checkoutTotalSyp }}</span>
           </div>
           <button
-            v-if="step === 'payment'"
             type="button"
-            class="btn btn-primary place-order-btn"
-            :disabled="!selectedAddressId || placingOrder || !selectedAddress?.has_coordinates"
+            class="btn btn-primary place-order-btn desktop-only"
+            :disabled="!canPlace"
             @click="placeOrder"
           >
             {{ placingOrder ? 'جاري تأكيد الطلب…' : 'تأكيد الطلب' }}
           </button>
-          <button
-            v-else-if="step === 'choose'"
-            type="button"
-            class="btn btn-primary place-order-btn"
-            @click="goToMapStep"
-          >
-            متابعة للخريطة
-          </button>
-          <p v-else class="map-hint">احفظي العنوان من النموذج بالأسفل للمتابعة للدفع.</p>
-          <p v-if="orderError" class="feedback error">{{ orderError }}</p>
+          <p v-if="orderError" class="feedback error desktop-only">{{ orderError }}</p>
         </aside>
+      </div>
+    </div>
+
+    <!-- Sticky bottom bar (mobile), like Shein / Temu -->
+    <div v-if="store.authToken && !loading && (cartItems.length || guestExternalItems.length)" class="sticky-bar">
+      <p v-if="orderError" class="feedback error">{{ orderError }}</p>
+      <div class="sticky-row">
+        <div class="sticky-total">
+          <span>الإجمالي</span>
+          <strong>{{ checkoutTotalSyp }}</strong>
+        </div>
+        <button type="button" class="btn btn-primary" :disabled="!canPlace" @click="placeOrder">
+          {{ placingOrder ? 'جاري التأكيد…' : `تأكيد الطلب (${itemsCount})` }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Address picker / form sheet -->
+    <div v-if="sheet" class="sheet-backdrop" @click.self="closeSheet">
+      <div class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-head">
+          <button v-if="sheet === 'form' && addresses.length" type="button" class="linkish" @click="sheet = 'list'">رجوع</button>
+          <h3>{{ sheet === 'list' ? 'اختاري عنوان التوصيل' : (formInitial?.id ? 'تعديل العنوان' : 'عنوان جديد') }}</h3>
+          <button type="button" class="sheet-close" aria-label="إغلاق" @click="closeSheet">×</button>
+        </div>
+
+        <div v-if="sheet === 'list'" class="sheet-body">
+          <div
+            v-for="addr in addresses"
+            :key="addr.id"
+            class="sheet-addr"
+            :class="{ selected: selectedAddressId === addr.id }"
+            role="button"
+            tabindex="0"
+            @click="pickAddress(addr)"
+            @keydown.enter="pickAddress(addr)"
+          >
+            <span class="radio-dot" aria-hidden="true" />
+            <span class="addr-body">
+              <span class="addr-top">
+                <strong>{{ addr.recipient_name }}</strong>
+                <span class="addr-phone" dir="ltr">{{ addr.phone }}</span>
+                <span class="badge">{{ addr.label || addr.label_type_ar }}</span>
+                <span v-if="addr.is_default" class="badge soft">افتراضي</span>
+              </span>
+              <span class="addr-line">{{ [addr.city, addr.state].filter(Boolean).join(' · ') }} — {{ addr.street_address }}</span>
+              <span v-if="!addr.has_coordinates" class="pin-line">يحتاج تحديد موقع</span>
+            </span>
+            <button type="button" class="linkish" @click.stop="editAddress(addr)">تعديل</button>
+          </div>
+          <button type="button" class="btn btn-ghost add-addr" @click="newAddress">+ إضافة عنوان جديد</button>
+        </div>
+
+        <div v-else class="sheet-body">
+          <AddressForm
+            :key="formKey"
+            :initial="formInitial"
+            :saving="savingAddress"
+            :error="addressError"
+            :show-cancel="false"
+            submit-label="حفظ واستخدام هذا العنوان"
+            title=""
+            @submit="saveAddress"
+          />
+        </div>
       </div>
     </div>
 
@@ -312,11 +350,8 @@ const addresses = ref([]);
 const loading = ref(true);
 const loginHref = loginUrl('/checkout');
 
-const step = ref('choose'); // choose | map | payment
-const stepError = ref('');
-const creatingNew = ref(false);
-const mapMode = ref('edit'); // new | edit
-const mapFormInitial = ref(null);
+const sheet = ref(null); // null | list | form
+const formInitial = ref(null);
 const formKey = ref(0);
 
 const shippingMethods = ref({});
@@ -362,12 +397,6 @@ const walletAvailable = computed(() => Number(store.currentUser?.store_credit_sy
 const selectedAddress = computed(() =>
   addresses.value.find((a) => a.id === selectedAddressId.value) || null
 );
-
-const stepIndex = computed(() => {
-  if (step.value === 'map') return 1;
-  if (step.value === 'payment') return 2;
-  return 0;
-});
 
 const allowsReceipt = computed(() => {
   const rules = paymentRules[paymentMethod.value] || {};
@@ -431,64 +460,44 @@ watch(paymentMethod, () => {
   receiptFile.value = null;
 });
 
-function goStep(name) {
-  if (name === 'choose') step.value = 'choose';
+function openSheet(kind) {
+  addressError.value = '';
+  sheet.value = kind;
 }
 
-function tryGoMap() {
-  if (selectedAddressId.value || creatingNew.value) goToMapStep();
+function closeSheet() {
+  sheet.value = null;
 }
 
-function tryGoPayment() {
-  if (selectedAddress.value?.has_coordinates) {
-    step.value = 'payment';
-  } else if (selectedAddressId.value) {
-    goToMapStep();
+// Tapping an address in the picker selects it right away — no confirm step.
+function pickAddress(addr) {
+  selectedAddressId.value = addr.id;
+  orderError.value = '';
+  if (!addr.has_coordinates) {
+    editAddress(addr);
+    return;
   }
+  closeSheet();
 }
 
-function startNewAddress() {
-  creatingNew.value = true;
-  mapMode.value = 'new';
-  mapFormInitial.value = {
+function newAddress() {
+  formInitial.value = {
     is_default: addresses.value.length === 0,
     country: 'سوريا',
     label_type: 'home',
     label: 'البيت',
   };
   formKey.value += 1;
-  step.value = 'map';
-  stepError.value = '';
+  openSheet('form');
 }
 
-function startEditSelected() {
-  if (!selectedAddress.value) return;
-  creatingNew.value = false;
-  mapMode.value = 'edit';
-  mapFormInitial.value = { ...selectedAddress.value };
+function editAddress(addr) {
+  formInitial.value = { ...addr };
   formKey.value += 1;
-  step.value = 'map';
-  stepError.value = '';
+  openSheet('form');
 }
 
-function goToMapStep() {
-  stepError.value = '';
-  if (creatingNew.value && mapMode.value === 'new') {
-    step.value = 'map';
-    return;
-  }
-  if (!selectedAddressId.value) {
-    stepError.value = 'اختاري عنواناً أو أضيفي عنواناً جديداً.';
-    return;
-  }
-  mapMode.value = 'edit';
-  creatingNew.value = false;
-  mapFormInitial.value = { ...selectedAddress.value };
-  formKey.value += 1;
-  step.value = 'map';
-}
-
-async function saveAddressFromMap(payload) {
+async function saveAddress(payload) {
   savingAddress.value = true;
   addressError.value = '';
   try {
@@ -520,8 +529,8 @@ async function saveAddressFromMap(payload) {
     }
 
     selectedAddressId.value = saved.id;
-    creatingNew.value = false;
-    step.value = 'payment';
+    orderError.value = '';
+    closeSheet();
   } catch (e) {
     addressError.value = e?.response?.data?.errors
       ? Object.values(e.response.data.errors).flat().join(' ')
@@ -529,6 +538,23 @@ async function saveAddressFromMap(payload) {
   } finally {
     savingAddress.value = false;
   }
+}
+
+const itemsCount = computed(() =>
+  cartItems.value.reduce((n, i) => n + Number(i.quantity || 0), 0)
+  + guestExternalItems.value.reduce((n, i) => n + Number(i.quantity || 0), 0)
+);
+
+// The button stays tappable; placeOrder explains what is missing.
+const canPlace = computed(() => !placingOrder.value);
+
+function itemImage(item) {
+  return item.variant?.metadata?.images?.[0] || item.product?.image || null;
+}
+
+function variantLabel(item) {
+  const m = item.variant?.metadata || {};
+  return m.size || '';
 }
 
 function unitPrice(item) {
@@ -653,9 +679,9 @@ async function loadData() {
     const defaultAddress = addresses.value.find((a) => a.is_default) || addresses.value[0];
     if (defaultAddress) {
       selectedAddressId.value = defaultAddress.id;
-      step.value = 'choose';
     } else {
-      startNewAddress();
+      formInitial.value = { is_default: true, country: 'سوريا', label_type: 'home', label: 'البيت' };
+      formKey.value += 1;
     }
   } catch (e) {
     cartItems.value = [];
@@ -665,10 +691,14 @@ async function loadData() {
 }
 
 async function placeOrder() {
-  if (!selectedAddressId.value) return;
-  if (!selectedAddress.value?.has_coordinates) {
+  if (!selectedAddress.value) {
+    orderError.value = 'أضيفي عنوان التوصيل أولاً.';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  if (!selectedAddress.value.has_coordinates) {
     orderError.value = 'حدّدي موقع التوصيل على الخريطة أولاً.';
-    step.value = 'map';
+    editAddress(selectedAddress.value);
     return;
   }
   if (!cartItems.value.length && !guestExternalItems.value.length) return;
@@ -754,183 +784,230 @@ onMounted(loadData);
 </script>
 
 <style scoped>
-.checkout-page { color: #132f37; background: linear-gradient(180deg, #eaf6f8 0%, #f7fbfc 45%, #fff 100%); min-height: 100vh; }
-.checkout-shell { max-width: 1100px; margin: 0 auto; padding: 2.5rem 1.5rem; }
-.checkout-shell h1 { margin: 0 0 1.25rem; color: #0b3d44; }
+.checkout-page {
+  color: #132f37;
+  background: #f4f8f9;
+  min-height: 100vh;
+}
+.checkout-shell { max-width: 1100px; margin: 0 auto; padding: 1.75rem 1.25rem 2.5rem; }
+.checkout-shell h1 { margin: 0 0 1rem; color: #0b3d44; font-size: 1.45rem; }
 .loading-row, .empty-state { padding: 4rem 0; text-align: center; color: #4d6b72; }
 .empty-state a { display: inline-block; margin-top: 1rem; }
-.checkout-grid {
-  display: grid;
-  grid-template-columns: 1fr 320px;
-  gap: 2rem;
-  align-items: start;
-}
-.steps {
-  display: flex;
-  align-items: center;
-  gap: .35rem;
-  margin-bottom: 1rem;
-  flex-wrap: wrap;
-}
-.step {
-  border: 0;
-  background: #fff;
-  color: #4d6b72;
-  border-radius: 999px;
-  padding: .45rem .85rem;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  cursor: pointer;
-  border: 1.5px solid rgba(28,114,130,.15);
-}
-.step .n {
-  width: 1.35rem; height: 1.35rem; border-radius: 999px;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: #e8f2f4; font-size: .8rem;
-}
-.step.active { border-color: #1c7282; color: #0b3d44; background: #f5fbfc; }
-.step.active .n, .step.done .n { background: #1c7282; color: #fff; }
-.step.done { color: #1c7282; }
-.sep { width: 1.25rem; height: 2px; background: rgba(28,114,130,.2); }
+.checkout-grid { display: grid; grid-template-columns: 1fr 330px; gap: 1.5rem; align-items: start; }
+.checkout-main { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
 .checkout-section {
-  background: white;
-  border-radius: 1.25rem;
-  border: 1px solid rgba(15, 90, 107, 0.08);
-  padding: 1.5rem;
-  margin-bottom: 1.5rem;
-  box-shadow: 0 12px 30px rgba(19,47,55,.04);
+  background: #fff;
+  border-radius: 1rem;
+  border: 1px solid rgba(15, 90, 107, 0.07);
+  padding: 1rem 1.1rem;
 }
-.checkout-section h2 { margin-top: 0; font-size: 1.1rem; color: #0b3d44; }
-.muted { color: #9aabaf; font-size: 0.9rem; }
-.address-list { display: flex; flex-direction: column; gap: 0.75rem; margin: 1rem 0; }
-.payment-list { display: flex; flex-direction: column; gap: 0.6rem; }
-.address-option, .payment-option {
-  display: flex;
-  gap: 0.75rem;
-  padding: 0.85rem;
-  border: 1.5px solid rgba(15, 90, 107, 0.15);
-  border-radius: 0.85rem;
-  cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
-}
-.address-option.selected, .payment-option.selected {
-  border-color: #1c7282;
-  background: #f5fbfc;
-}
-.address-option p, .payment-option p {
-  margin: 0.15rem 0 0;
-  font-size: 0.82rem;
-  color: #4d6b72;
-}
-.addr-top { display: flex; gap: .45rem; align-items: center; flex-wrap: wrap; }
-.badge { background: #e8f6f8; color: #1c7282; border-radius: 999px; padding: .1rem .5rem; font-size: .72rem; font-weight: 800; }
-.notes-line { color: #0b3d44 !important; }
-.pin-line { font-weight: 700; color: #a87400 !important; }
-.pin-line.ok { color: #1c7282 !important; }
-.row-actions { display: flex; gap: .55rem; flex-wrap: wrap; margin: .75rem 0; }
-.next-btn { margin-top: .5rem; }
-.selected-addr-summary {
-  display: flex; flex-wrap: wrap; gap: .45rem; align-items: center;
-  background: #f5fbfc; border-radius: .85rem; padding: .75rem .9rem;
-  margin-bottom: 1rem; font-size: .92rem;
-}
+.checkout-section h2 { margin: 0 0 .7rem; font-size: 1rem; color: #0b3d44; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .7rem; }
+.section-head h2 { margin: 0; }
+.muted { color: #6b8389; font-size: .88rem; margin: 0 0 .6rem; }
 .linkish {
   border: 0; background: transparent; color: #1c7282; font-weight: 800; cursor: pointer;
+  font-size: .9rem; text-decoration: none; padding: .2rem;
 }
-.payment-option-body { flex: 1; }
+
+/* Address card */
+.addr-card {
+  width: 100%; display: flex; align-items: center; gap: .75rem; text-align: right;
+  background: #f5fbfc; border: 1.5px solid rgba(28,114,130,.18); border-radius: .9rem;
+  padding: .8rem .9rem; cursor: pointer; font: inherit; color: inherit;
+  /* Shein-style envelope stripe */
+  background-image: repeating-linear-gradient(135deg, #1c7282 0 10px, transparent 10px 16px, #f0a52b 16px 26px, transparent 26px 32px);
+  background-size: 100% 3px; background-repeat: no-repeat; background-position: bottom;
+}
+.addr-pin { color: #1c7282; flex-shrink: 0; display: inline-flex; }
+.addr-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .2rem; }
+.addr-top { display: flex; gap: .45rem; align-items: center; flex-wrap: wrap; }
+.addr-top strong { font-size: .95rem; }
+.addr-phone { color: #4d6b72; font-size: .85rem; }
+.addr-line { color: #4d6b72; font-size: .85rem; line-height: 1.5; }
+.chev { color: #9aabaf; font-size: 1.4rem; line-height: 1; }
+.badge { background: #e8f6f8; color: #1c7282; border-radius: 999px; padding: .08rem .5rem; font-size: .72rem; font-weight: 800; }
+.badge.soft { background: #fff4dd; color: #a87400; }
+.pin-warning {
+  margin-top: .6rem; display: flex; align-items: center; justify-content: space-between; gap: .6rem;
+  background: #fff8e8; color: #8a5d00; border-radius: .75rem; padding: .6rem .75rem; font-size: .85rem; font-weight: 700;
+}
+.pin-line { color: #a87400; font-weight: 700; font-size: .8rem; }
+
+/* Items strip */
+.items-strip { display: flex; gap: .55rem; overflow-x: auto; padding-bottom: .2rem; scrollbar-width: none; }
+.items-strip::-webkit-scrollbar { display: none; }
+.strip-item {
+  position: relative; flex: 0 0 74px; height: 96px; border-radius: .6rem; overflow: hidden;
+  background: #eef4f5;
+}
+.strip-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.qty-chip, .var-chip {
+  position: absolute; bottom: 4px; font-size: .7rem; font-weight: 800; border-radius: 999px;
+  padding: .05rem .4rem; background: rgba(19,47,55,.78); color: #fff;
+}
+.qty-chip { left: 4px; }
+.var-chip { right: 4px; }
+
+/* Choices (shipping / payment) */
+.choice-list { display: flex; flex-direction: column; gap: .5rem; }
+.choice {
+  display: flex; align-items: center; gap: .7rem; padding: .7rem .8rem;
+  border: 1.5px solid rgba(15, 90, 107, 0.13); border-radius: .8rem; cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.choice.selected { border-color: #1c7282; background: #f5fbfc; }
+.choice input { accent-color: #1c7282; width: 1.05rem; height: 1.05rem; flex-shrink: 0; }
+.choice-body { flex: 1; display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.choice-body strong { font-size: .92rem; }
+.choice-body span { color: #4d6b72; font-size: .8rem; line-height: 1.5; }
+.choice-price { font-weight: 800; font-size: .88rem; color: #0b3d44; white-space: nowrap; }
 .pay-icon {
-  width: 56px; height: 56px; border-radius: 12px; flex-shrink: 0;
-  object-fit: contain; background: #fff; padding: 4px;
+  width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0;
+  object-fit: contain; background: #fff; padding: 3px;
   box-shadow: 0 2px 8px rgba(15, 79, 90, 0.12);
 }
-.account-hint { color: #1c7282 !important; font-weight: 700 !important; }
+.account-hint { color: #1c7282 !important; font-weight: 700; }
 .proof-box {
-  margin-top: 1rem; padding: 1rem; border-radius: 1rem;
+  margin-top: .75rem; padding: .85rem; border-radius: .85rem;
   background: #f7fbfc; border: 1px dashed rgba(28,114,130,.35);
 }
 .proof-box.has-error { border-color: #c62828; background: #fff5f5; }
-.proof-box h3 { margin: 0 0 .35rem; font-size: 1rem; color: #0b3d44; }
-.proof-rule { margin: 0 0 .85rem; color: #4d6b72; font-size: .9rem; }
-.proof-box label { display: block; margin: .55rem 0 .3rem; font-weight: 700; font-size: .88rem; }
+.proof-rule { margin: 0 0 .6rem; color: #4d6b72; font-size: .85rem; }
+.proof-rule.soft { margin: .6rem 0 0; }
+.proof-box label { display: block; margin: .45rem 0 .3rem; font-weight: 700; font-size: .86rem; }
 .proof-box label.label-error { color: #c62828; }
 .proof-input {
-  width: 100%; border: 1.5px solid rgba(28,114,130,.22); border-radius: .75rem;
-  padding: .7rem .85rem; box-sizing: border-box; background: #fff;
+  width: 100%; border: 1.5px solid rgba(28,114,130,.22); border-radius: .7rem;
+  padding: .65rem .8rem; box-sizing: border-box; background: #fff; font-size: 1rem;
 }
 .proof-input.is-invalid {
   border-color: #c62828 !important; background: #fff8f8;
   box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.18); outline: none;
 }
-.field-error { margin: 0.55rem 0 0; color: #c62828; font-size: 0.9rem; font-weight: 700; }
-.proof-box.soft { background: #eef8f9; border-style: solid; border-color: rgba(28,114,130,.2); }
+.field-error { margin: .5rem 0 0; color: #c62828; font-size: .88rem; font-weight: 700; }
 .file-name { margin: .35rem 0 0; color: #1c7282; font-size: .85rem; font-weight: 700; }
-.extras-box {
-  display: flex; flex-direction: column; gap: .65rem;
-  margin: .75rem 0 1.25rem; padding: .9rem;
-  background: #f7fbfc; border-radius: .9rem;
+
+/* Folded extras */
+.extras { padding: .2rem 1.1rem; }
+.extras details { border-bottom: 1px solid #eef4f5; }
+.extras details:last-child { border-bottom: 0; }
+.extras summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+  gap: .5rem; padding: .85rem 0; font-weight: 800; font-size: .92rem;
 }
+.extras summary::-webkit-details-marker { display: none; }
+.extras summary::after { content: '‹'; color: #9aabaf; font-size: 1.3rem; line-height: 1; transition: transform .15s; }
+.extras details[open] summary::after { transform: rotate(-90deg); }
+.extras summary em { font-style: normal; color: #6b8389; font-size: .8rem; margin-inline-start: auto; }
+.extras summary em.ok { color: #1c7282; }
+.extras details > :not(summary) { margin-bottom: .85rem; }
 .coupon-row { display: flex; gap: .4rem; }
 .coupon-row input, .wallet-row input, .gift-box input, .gift-box textarea, .notes-area {
   border: 1.5px solid rgba(28,114,130,.22); border-radius: .65rem; padding: .55rem .7rem;
-  width: 100%; box-sizing: border-box;
+  width: 100%; box-sizing: border-box; font-size: 1rem;
 }
 .coupon-row input { flex: 1; }
-.wallet-row { display: flex; flex-direction: column; gap: .3rem; font-weight: 700; font-size: .88rem; }
-.notes-area { margin: .5rem 0 1.1rem; resize: vertical; }
-.gift-toggle { display: flex; align-items: center; gap: .5rem; font-weight: 800; margin: .5rem 0; cursor: pointer; }
-.gift-box { display: flex; flex-direction: column; gap: .55rem; margin-bottom: 1.1rem; }
-.gift-box label { display: flex; flex-direction: column; gap: .25rem; font-weight: 700; font-size: .88rem; }
-.hint { margin: 0; font-size: .82rem; color: #c62828; }
+.wallet-row { display: flex; flex-direction: column; gap: .3rem; font-weight: 700; font-size: .86rem; margin-bottom: .55rem; }
+.notes-area { resize: vertical; }
+.gift-toggle { display: flex; align-items: center; gap: .5rem; font-weight: 800; margin: .3rem 0; cursor: pointer; }
+.gift-box { display: flex; flex-direction: column; gap: .55rem; }
+.gift-box label { display: flex; flex-direction: column; gap: .25rem; font-weight: 700; font-size: .86rem; }
+.hint { margin: .4rem 0 0; font-size: .82rem; }
 .hint.err { color: #a82626; }
-.summary-row.discount { color: #c62828; font-weight: 700; margin-bottom: .45rem; }
-.sm { font-size: .82rem; padding: .45rem .7rem !important; }
+.hint.okmsg { color: #1c7282; font-weight: 700; }
+
+/* Buttons */
+.sm { font-size: .82rem; padding: .45rem .75rem !important; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 999px; padding: .65rem 1.15rem; font-weight: 800;
   cursor: pointer; border: 0; text-decoration: none;
-  box-sizing: border-box; max-width: 100%;
+  box-sizing: border-box; max-width: 100%; font-family: inherit;
 }
 .btn-primary { background: #1c7282; color: #fff; }
+.btn-primary:disabled { opacity: .55; cursor: not-allowed; }
 .btn-secondary { background: #132f37; color: #fff; }
 .btn-ghost { background: #fff; color: #1c7282; border: 2px solid #1c7282; }
+
+/* Summary */
 .order-summary {
-  background: white; border-radius: 1.25rem;
-  border: 1px solid rgba(15, 90, 107, 0.08);
-  padding: 1.5rem; position: sticky; top: 5.5rem;
-  box-shadow: 0 12px 30px rgba(19,47,55,.04);
-  box-sizing: border-box;
-  min-width: 0;
-  max-width: 100%;
+  background: #fff; border-radius: 1rem;
+  border: 1px solid rgba(15, 90, 107, 0.07);
+  padding: 1.2rem; position: sticky; top: 5.5rem;
+  box-sizing: border-box; min-width: 0; max-width: 100%;
 }
-.order-summary h2 { margin-top: 0; font-size: 1.1rem; }
-.summary-vendor { margin-bottom: 1rem; font-size: 0.85rem; }
-.summary-vendor strong { display: block; margin-bottom: 0.35rem; color: #1c7282; }
-.summary-item { display: flex; justify-content: space-between; color: #4d6b72; margin-bottom: 0.25rem; gap: .5rem; }
+.order-summary h2 { margin: 0 0 .8rem; font-size: 1rem; }
+.summary-vendor { margin-bottom: .9rem; font-size: .84rem; }
+.summary-vendor strong { display: block; margin-bottom: .35rem; color: #1c7282; }
+.summary-item { display: flex; justify-content: space-between; color: #4d6b72; margin-bottom: .25rem; gap: .5rem; }
 .src-tag {
-  font-style: normal; font-size: 0.72rem; font-weight: 800;
+  font-style: normal; font-size: .72rem; font-weight: 800;
   background: #132f37; color: #fff; border-radius: 999px;
-  padding: 0.05rem 0.4rem; margin-left: 0.35rem;
+  padding: .05rem .4rem; margin-left: .35rem;
 }
-.summary-row { display: flex; justify-content: space-between; font-size: 0.9rem; color: #4d6b72; }
+.summary-row { display: flex; justify-content: space-between; font-size: .9rem; color: #4d6b72; margin-bottom: .35rem; }
+.summary-row.discount { color: #c62828; font-weight: 700; }
 .total-row {
   font-weight: 800; color: #132f37; font-size: 1.1rem;
-  border-top: 1px solid #eef4f5; padding-top: 0.75rem; margin-top: 0.5rem;
+  border-top: 1px solid #eef4f5; padding-top: .7rem; margin-top: .5rem;
 }
-.place-order-btn {
-  width: 100%;
-  max-width: 100%;
-  margin-top: 1rem;
-  padding: 0.9rem;
+.place-order-btn { width: 100%; margin-top: 1rem; padding: .9rem; display: flex; }
+.feedback.error { color: #a82626; margin: .6rem 0 0; font-size: .85rem; font-weight: 700; }
+
+/* Sticky bottom bar (mobile) */
+.sticky-bar { display: none; }
+
+/* Bottom sheet */
+.sheet-backdrop {
+  position: fixed; inset: 0; z-index: 80; background: rgba(10, 30, 36, .45);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.sheet {
+  background: #fff; width: 100%; max-width: 560px; max-height: 88vh;
+  border-radius: 1.2rem 1.2rem 0 0; display: flex; flex-direction: column;
+  animation: sheet-up .2s ease-out;
+}
+@keyframes sheet-up { from { transform: translateY(30px); opacity: .6; } to { transform: none; opacity: 1; } }
+.sheet-head {
+  display: flex; align-items: center; gap: .5rem; padding: .9rem 1rem;
+  border-bottom: 1px solid #eef4f5;
+}
+.sheet-head h3 { margin: 0; flex: 1; font-size: 1rem; text-align: center; }
+.sheet-close { border: 0; background: #f1f5f6; width: 2rem; height: 2rem; border-radius: 999px; font-size: 1.3rem; cursor: pointer; line-height: 1; }
+.sheet-body { overflow-y: auto; padding: .85rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px)); }
+.sheet-addr {
+  display: flex; align-items: flex-start; gap: .7rem; padding: .8rem;
+  border: 1.5px solid rgba(15, 90, 107, 0.13); border-radius: .85rem; margin-bottom: .55rem; cursor: pointer;
+}
+.sheet-addr.selected { border-color: #1c7282; background: #f5fbfc; }
+.radio-dot {
+  width: 1.1rem; height: 1.1rem; border-radius: 999px; border: 2px solid #9aabaf; flex-shrink: 0; margin-top: .15rem;
   box-sizing: border-box;
-  display: flex;
 }
-.place-order-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.map-hint { margin-top: 1rem; color: #4d6b72; font-size: .9rem; font-weight: 700; text-align: center; }
-.feedback.error { color: #a82626; margin-top: 0.75rem; font-size: 0.85rem; }
+.sheet-addr.selected .radio-dot { border-color: #1c7282; box-shadow: inset 0 0 0 3px #fff; background: #1c7282; }
+.add-addr { width: 100%; margin-top: .3rem; }
+
+@media (min-width: 861px) {
+  .sheet-backdrop { align-items: center; }
+  .sheet { border-radius: 1.2rem; }
+}
 @media (max-width: 860px) {
-  .checkout-grid { grid-template-columns: 1fr; }
+  .checkout-shell { padding: 1rem .75rem calc(6.5rem + env(safe-area-inset-bottom, 0px)); }
+  .checkout-shell h1 { font-size: 1.2rem; margin-bottom: .75rem; }
+  .checkout-grid { grid-template-columns: 1fr; gap: .75rem; }
   .order-summary { position: static; }
+  .desktop-only { display: none !important; }
+  .sticky-bar {
+    display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    background: #fff; box-shadow: 0 -6px 20px rgba(19,47,55,.1);
+    padding: .65rem .9rem calc(.65rem + env(safe-area-inset-bottom, 0px));
+  }
+  .sticky-bar .feedback.error { margin: 0 0 .5rem; }
+  .sticky-row { display: flex; align-items: center; gap: .75rem; }
+  .sticky-total { flex: 1; display: flex; flex-direction: column; line-height: 1.25; }
+  .sticky-total span { font-size: .75rem; color: #6b8389; }
+  .sticky-total strong { font-size: 1.15rem; color: #c2410c; }
+  .sticky-row .btn { padding: .8rem 1.4rem; font-size: .95rem; }
 }
 </style>
