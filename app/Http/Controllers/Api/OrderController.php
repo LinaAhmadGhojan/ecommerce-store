@@ -419,6 +419,9 @@ class OrderController extends Controller
         }
 
         $order = DB::transaction(function () use ($request, $cartItems, $externalItems, $address) {
+            // المخزون أول شي: إذا في قطعة خلصت ما بينعمل الطلب أبداً (والقفل بيمنع بيع آخر قطعة مرتين)
+            $stockVariants = app(\App\Services\Inventory\StockService::class)->reserve($cartItems);
+
             $localSubtotal = $cartItems->sum(function ($item) {
                 $unitPrice = $item->variant?->sale_price ?? $item->variant?->price ?? $item->product->sale_price ?? $item->product->price;
 
@@ -571,9 +574,10 @@ class OrderController extends Controller
                     'order_id' => $order->id,
                     'source_type' => OrderItem::SOURCE_LOCAL,
                     'product_id' => $item->product_id,
-                    'product_variant_id' => $item->product_variant_id,
+                    'product_variant_id' => $stockVariants[$item->id] ?? $item->product_variant_id,
                     'product_name' => $item->product?->name,
                     'quantity' => $item->quantity,
+                    'stock_reserved' => ($stockVariants[$item->id] ?? null) !== null,
                     'unit_price' => $unitPrice,
                     'line_total' => $unitPrice * $item->quantity,
                     // نسخة ثابتة لحظة الطلب: الطلب القديم يبقى يعرض الصورة والمقاس حتى لو تغيّر المنتج أو أُخفي
