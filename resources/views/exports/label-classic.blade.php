@@ -14,7 +14,7 @@
         $u = $v % 1000;
         $parts = [];
         if ($m) { $parts[] = $m === 1 ? 'مليون' : $m.' مليون'; }
-        if ($k) { $parts[] = $k.' الف'; }
+        if ($k) { $parts[] = $k === 1 ? 'الف' : $k.' الف'; }
         if ($u) { $parts[] = (string) $u; }
 
         return implode(' و ', $parts);
@@ -69,7 +69,7 @@
 {{-- رقم الطلب والتاريخ --}}
 {{-- رقم الطلب والتاريخ: كل قيمة فوق خط متل الفورم --}}
 <div style="{{ $abs(600, 188, 182, 50) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(34) }};">رقم الطلب:</div>
-<div style="{{ $abs(352, 192, 240, 44) }} text-align: left; font-family: mont; font-weight: bold; font-size: {{ $pt(30) }};"><bdo dir="ltr">{{ $r['no'] }}</bdo></div>
+<div style="{{ $abs(352, 192, 240, 44) }} text-align: right; padding-right: {{ $mm(10) }}; font-family: mont; font-weight: bold; font-size: {{ $pt(30) }};"><bdo dir="ltr">{{ $r['no'] }}</bdo></div>
 <div style="{{ $abs(352, 236, 240, 3) }} background: {{ $c['line'] }};"></div>
 <div style="{{ $abs(214, 188, 130, 50) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(34) }};">التاريخ:</div>
 <div style="{{ $abs(30, 196, 180, 40) }} text-align: center; font-family: mont; font-weight: bold; font-size: {{ $pt(24) }};"><bdo dir="ltr">{{ $date }}</bdo></div>
