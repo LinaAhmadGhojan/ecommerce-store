@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\V1\AttributeController as V1AttributeController;
 use App\Http\Controllers\Api\V1\BrandController as V1BrandController;
 use App\Http\Controllers\Api\V1\CatalogController as V1CatalogController;
 use App\Http\Controllers\Api\V1\CouponController as V1CouponController;
+use App\Http\Controllers\Api\V1\StorefrontConfigController as V1StorefrontConfigController;
 use App\Http\Controllers\Api\V1\CurrencyController as V1CurrencyController;
 use App\Http\Controllers\Api\V1\ExpressController as V1ExpressController;
 use App\Http\Controllers\Api\V1\ExpressErrandController as V1ExpressErrandController;
@@ -152,6 +153,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('/express/errands', [V1ExpressErrandController::class, 'store']);
     Route::get('/coupons/preview', [V1CouponController::class, 'preview']);
     Route::get('/shipping-methods', [V1CouponController::class, 'shippingMethods']);
+    Route::get('/config', V1StorefrontConfigController::class);
     Route::get('/products/{product}/similar', [V1CatalogController::class, 'similar']);
     Route::post('/products/{product}/view', [V1CatalogController::class, 'recordView']);
     Route::get('/products/{product}/reviews', [V1ProductReviewController::class, 'index']);
