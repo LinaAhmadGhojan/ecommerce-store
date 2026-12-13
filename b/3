@@ -1,0 +1,3 @@
+# انسخي هذا الملف إلى .env.local وعدّلي القيم
+# عنوان Laravel API (مشروع wasla-store) — محلياً: php artisan serve
+WASLA_API_URL=http://127.0.0.1:8000/api

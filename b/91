@@ -1,0 +1,27 @@
+import type { NextConfig } from "next";
+
+// The browser always talks to the Next.js origin; `/api/*`, `/storage/*` and product photos are proxied to
+// the Laravel API (this repo's root), so there is no CORS and tokens/uploads work the same in dev and in production.
+const API_ORIGIN = process.env.API_ORIGIN ?? "http://127.0.0.1:8000";
+// Laravel is the backend here. API_BACKEND=fastapi keeps the old FastAPI demo (wasla-ecommerce) working.
+const LARAVEL = process.env.API_BACKEND !== "fastapi";
+
+const nextConfig: NextConfig = {
+  devIndicators: false,
+  poweredByHeader: false,
+  async rewrites() {
+    return {
+      // Against Laravel, product photos live in Laravel's public/products/<id>/<color>/<file>.
+      // This app has its own public/products (FastAPI demo photos), and Next answers 404 from there
+      // before ordinary rewrites run, so the Laravel rule must come before the filesystem.
+      beforeFiles: LARAVEL ? [{ source: "/products/:id/:color/:file", destination: `${API_ORIGIN}/products/:id/:color/:file` }] : [],
+      afterFiles: [
+        { source: "/api/:path*", destination: `${API_ORIGIN}/api/:path*` },
+        { source: "/storage/:path*", destination: `${API_ORIGIN}/storage/:path*` },
+      ],
+      fallback: [],
+    };
+  },
+};
+
+export default nextConfig;
