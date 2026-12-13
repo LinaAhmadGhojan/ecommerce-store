@@ -14,8 +14,9 @@ return [
     'clip' => [
         'base_url' => env('IMAGE_SEARCH_CLIP_URL', 'http://127.0.0.1:3010'),
         'timeout' => (int) env('IMAGE_SEARCH_CLIP_TIMEOUT', 180),
-        // CLIP cosine similarity threshold (normalized embeddings)
-        'min_score' => (float) env('IMAGE_SEARCH_CLIP_MIN_SCORE', 0.58),
+        // CLIP cosine similarity threshold (normalized embeddings).
+        // Unrelated photos score ~0.60, other clothes 0.70+, the same piece 0.85+.
+        'min_score' => (float) env('IMAGE_SEARCH_CLIP_MIN_SCORE', 0.70),
     ],
 
     /*

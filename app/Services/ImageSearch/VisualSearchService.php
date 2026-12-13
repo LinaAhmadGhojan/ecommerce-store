@@ -136,7 +136,7 @@ class VisualSearchService
                 continue;
             }
             $score = (float) ($hit['score'] ?? 0);
-            $minScore = (float) config('image_search.clip.min_score', 0.22);
+            $minScore = (float) config('image_search.clip.min_score', 0.70);
             if ($score < $minScore) {
                 continue;
             }
@@ -168,17 +168,16 @@ class VisualSearchService
     /** CLIP cosine scores are typically lower than local combined scores. */
     private function matchLabelClip(float $score): string
     {
-        if ($score >= 0.88) {
+        // Measured on real photos: the same piece 0.86–0.93, other clothes 0.70–0.78,
+        // unrelated photos (a laptop, a cup) ~0.60 — those are cut by min_score (0.70).
+        if ($score >= 0.85) {
             return 'مطابق تقريباً';
         }
-        if ($score >= 0.78) {
+        if ($score >= 0.80) {
             return 'قريب جداً';
         }
-        if ($score >= 0.65) {
-            return 'مشابه';
-        }
 
-        return 'قريب';
+        return 'مشابه';
     }
 
     /**
