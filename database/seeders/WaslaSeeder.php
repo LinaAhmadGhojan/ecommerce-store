@@ -24,6 +24,15 @@ class WaslaSeeder extends Seeder
 {
     public function run(): void
     {
+        // حسابات التجربة: كلمة المرور من SEED_DEMO_PASSWORD. على الإنتاج ممنوع «password» الافتراضية.
+        $password = (string) env('SEED_DEMO_PASSWORD', '');
+        if ($password === '') {
+            if (app()->isProduction()) {
+                throw new \RuntimeException('WaslaSeeder: set SEED_DEMO_PASSWORD before seeding demo accounts in production.');
+            }
+            $password = 'password';
+        }
+
         $customerRole = Role::firstWhere('name', 'customer');
         $sellerRole = Role::firstWhere('name', 'seller');
         $driverRole = Role::firstWhere('name', 'driver');
@@ -34,7 +43,7 @@ class WaslaSeeder extends Seeder
         ], [
             'name' => 'Wasla Admin',
             'phone' => '+971500000001',
-            'password' => Hash::make('password'),
+            'password' => Hash::make($password),
             'role_id' => $adminRole->id,
         ]);
 
@@ -43,7 +52,7 @@ class WaslaSeeder extends Seeder
         ], [
             'name' => 'Rana Customer',
             'phone' => '+971500000002',
-            'password' => Hash::make('password'),
+            'password' => Hash::make($password),
             'role_id' => $customerRole->id,
         ]);
 
@@ -52,7 +61,7 @@ class WaslaSeeder extends Seeder
         ], [
             'name' => 'Zain Vendor',
             'phone' => '+971500000003',
-            'password' => Hash::make('password'),
+            'password' => Hash::make($password),
             'role_id' => $sellerRole->id,
         ]);
 
@@ -61,7 +70,7 @@ class WaslaSeeder extends Seeder
         ], [
             'name' => 'Nora Driver',
             'phone' => '+971500000004',
-            'password' => Hash::make('password'),
+            'password' => Hash::make($password),
             'role_id' => $driverRole->id,
         ]);
 
@@ -71,7 +80,7 @@ class WaslaSeeder extends Seeder
         ], [
             'name' => 'Maya Shop',
             'phone' => '+971500000005',
-            'password' => Hash::make('password'),
+            'password' => Hash::make($password),
             'role_id' => $sellerRole->id,
         ]);
 
@@ -80,7 +89,7 @@ class WaslaSeeder extends Seeder
         ], [
             'name' => 'Ali Mart',
             'phone' => '+971500000006',
-            'password' => Hash::make('password'),
+            'password' => Hash::make($password),
             'role_id' => $sellerRole->id,
         ]);
 

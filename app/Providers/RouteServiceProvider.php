@@ -33,6 +33,21 @@ class RouteServiceProvider extends ServiceProvider
             return Limit::perMinute(180)->by($request->user()?->id ?: $request->ip());
         });
 
+        // الدخول والتسجيل واستعادة كلمة المرور: 10 بالدقيقة لكل IP
+        RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+
+        // رموز OTP (إرسال وتحقق): 5 بالدقيقة و20 بالساعة لكل رقم/إيميل، و30 بالساعة لكل IP — منع التخمين ورسائل SMS الكتير
+        RateLimiter::for('otp', function (Request $request) {
+            $who = strtolower((string) ($request->input('phone') ?? $request->input('email') ?? $request->input('identifier') ?? ''));
+            $key = $who !== '' ? $who : 'ip:'.$request->ip();
+
+            return [
+                Limit::perMinute(5)->by('otp-m:'.$key),
+                Limit::perHour(20)->by('otp-h:'.$key),
+                Limit::perHour(30)->by('otp-ip:'.$request->ip()),
+            ];
+        });
+
         $this->routes(function () {
             Route::middleware('api')
                 ->prefix('api')
