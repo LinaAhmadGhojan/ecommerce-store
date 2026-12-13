@@ -27,11 +27,13 @@
     // أبيض وأسود للطابعة الحرارية (الأساس) — أو ملوّن متل المولّد
     $bw = $bw ?? false;
     $c = $bw
-        ? ['page' => '#fff', 'ink' => '#000', 'line' => '#000', 'head' => 'background: #fff; border: '.$mm(6).' solid #000;', 'headInk' => '#000', 'bagFill' => '#000', 'bagCheck' => '#fff',
+        ? ['page' => '#fff', 'ink' => '#000', 'line' => '#000', 'head' => 'background: #fff; border: '.$mm(6).' solid #000;', 'headInk' => '#000', 'bagFill' => '#000', 'bagCheck' => '#fff', 'smile' => '#000',
            'chip' => '#000', 'chipInk' => '#fff', 'hi' => '', 'foot' => 'background: #fff; border: '.$mm(6).' solid #000;', 'footInk' => '#000', 'qr' => '#000']
-        : ['page' => '#F7FCFB', 'ink' => '#013E45', 'line' => '#016D77', 'head' => 'background: linear-gradient(135deg, #12A0AB 0%, #016D77 55%, #013E45 100%);', 'headInk' => '#fff', 'bagFill' => '#fff', 'bagCheck' => '#FFC933',
+        : ['page' => '#F7FCFB', 'ink' => '#013E45', 'line' => '#016D77', 'head' => 'background: linear-gradient(135deg, #12A0AB 0%, #016D77 55%, #013E45 100%);', 'headInk' => '#fff', 'bagFill' => '#fff', 'bagCheck' => '#FFC933', 'smile' => '#FFC933',
            'chip' => '#FFC933', 'chipInk' => '#013E45', 'hi' => 'background: #FFEEB9;', 'foot' => 'background: #016D77;', 'footInk' => '#fff', 'qr' => '#016D77'];
 
+    // الابتسامة الصفراء تحت «وصلة» — من الشعار المعتمد
+    $smile = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 18"><path d="M5 5 Q58 19 113 5" fill="none" stroke="'.$c['smile'].'" stroke-width="5" stroke-linecap="round"/></svg>';
     $bag = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="240 150 520 560"><path d="M385 300 C385 150 615 150 615 300" fill="none" stroke="'.$c['bagFill'].'" stroke-width="46" stroke-linecap="round"/><path d="M315 285 H685 a36 36 0 0 1 36 33 L748 520 C752 560 735 590 700 600 H590 L500 700 L410 600 H300 C265 590 248 560 252 520 L279 318 a36 36 0 0 1 36 -33 Z" fill="'.$c['bagFill'].'"/><path d="M408 445 L474 511 L598 377" fill="none" stroke="'.$c['bagCheck'].'" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     $cells = '';
     foreach ($qr as $y => $line) {
@@ -63,6 +65,7 @@
 <div style="{{ $abs(30, 30, 752, 140) }} border-radius: {{ $mm(26) }}; {!! $c['head'] !!}"></div>
 <div style="{{ $abs(655, 52, 95, 100) }}"><img src="{{ $uri($bag) }}" style="width: {{ $mm(95) }}; height: {{ $mm(100) }};"></div>
 <div style="{{ $abs(420, 40, 216, 120) }} text-align: right; font-family: cairoblack; font-size: {{ $pt(88) }}; color: {{ $c['headInk'] }}; line-height: 1.1;">وصلة</div>
+<div style="{{ $abs(440, 116, 170, 24) }}"><img src="{{ $uri($smile) }}" style="width: {{ $mm(170) }}; height: {{ $mm(24) }};"></div>
 <div style="{{ $abs(62, 70, 300, 34) }} text-align: left; color: {{ $c['headInk'] }}; font-size: {{ $pt(25) }};" class="num"><bdo dir="ltr">@wasla.store.sy</bdo></div>
 <div style="{{ $abs(62, 104, 300, 34) }} text-align: left; color: {{ $c['headInk'] }}; font-size: {{ $pt(25) }};" class="num"><bdo dir="ltr">+963 939 052 948</bdo></div>
 
