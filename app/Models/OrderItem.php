@@ -14,6 +14,7 @@ class OrderItem extends Model
 
     protected $fillable = [
         'order_id',
+        'stock_reserved',
         'source_type',
         'platform_id',
         'product_id',
@@ -29,6 +30,7 @@ class OrderItem extends Model
 
     protected $casts = [
         'metadata' => 'array',
+        'stock_reserved' => 'boolean',
     ];
 
     public function order()

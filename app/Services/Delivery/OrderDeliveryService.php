@@ -477,6 +477,11 @@ class OrderDeliveryService
 
             $order->update($data);
 
+            // ملغي أو مرتجع: القطع بترجع للمخزون (مرة وحدة، حتى لو مرتجع ← ملغي)
+            if (in_array($to, ['cancelled', 'returned'], true)) {
+                app(\App\Services\Inventory\StockService::class)->release($order);
+            }
+
             // كاش عند الاستلام: اعتبار الدفع مكتمل عند التسليم
             if ($to === 'delivered') {
                 $payment = $order->payment;
