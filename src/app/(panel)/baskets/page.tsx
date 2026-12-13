@@ -25,6 +25,14 @@ export default async function BasketsPage({ searchParams }: PageProps<"/baskets"
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const inWeek = new Date(today.getTime() + 7 * 86400000);
 
+  // آخر سعر للدرهم (من الإعدادات) يُعبّأ مسبقاً بنموذج السلة الجديدة — والموظفة تعدّله وتثبّته
+  let rate: number | null = null;
+  try {
+    rate = (await panelFetch<{ current_exchange_rate: number }>("/v1/admin/baskets?status=open")).current_exchange_rate ?? null;
+  } catch {
+    rate = null;
+  }
+
   return (
     <RequirePermission permission="baskets.manage">
       <PageHeader title="السلال" subtitle="كل طلبية شي إن: زبائنها وقطعها ودفعاتها في مكان واحد" />
@@ -44,7 +52,7 @@ export default async function BasketsPage({ searchParams }: PageProps<"/baskets"
             </Link>
           ))}
         </nav>
-        <NewBasketForm today={iso(today)} inWeek={iso(inWeek)} />
+        <NewBasketForm today={iso(today)} inWeek={iso(inWeek)} rate={rate} />
       </div>
 
       <BasketList status={tab} />

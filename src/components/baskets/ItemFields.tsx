@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Camera } from "lucide-react";
 import { inputCls } from "@/components/ui/form";
+import { CURRENCY_SHORT, type Currency } from "@/lib/baskets";
 import { compressInputFile } from "@/lib/compress-image";
 
 /**
@@ -10,7 +11,7 @@ import { compressInputFile } from "@/lib/compress-image";
  * وتكلفة الشراء من شي إن بالدرهم (اختيارية — لحساب الطلبية والربح فقط).
  * prefix = "items[0]" للنموذج المتعدد، أو "" لقطعة مفردة.
  */
-export function ItemFields({ prefix, index }: { prefix: string; index: number }) {
+export function ItemFields({ prefix, index, currency = "SYP" }: { prefix: string; index: number; currency?: Currency }) {
   const [preview, setPreview] = useState<string | null>(null);
   const n = (f: string) => (prefix ? `${prefix}[${f}]` : f);
   const id = (f: string) => `item-${index}-${f}`;
@@ -49,8 +50,14 @@ export function ItemFields({ prefix, index }: { prefix: string; index: number })
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <div className="col-span-2 sm:col-span-1">
-          <label htmlFor={id("price")} className="sr-only">السعر بالليرة (اختياري)</label>
-          <input id={id("price")} name={n("price_syp")} inputMode="numeric" placeholder="السعر ل.س (اختياري)" className={inputCls} />
+          <label htmlFor={id("price")} className="sr-only">السعر ({CURRENCY_SHORT[currency]}) (اختياري)</label>
+          <input
+            id={id("price")}
+            name={n("price_syp")}
+            inputMode={currency === "SYP" ? "numeric" : "decimal"}
+            placeholder={`السعر ${CURRENCY_SHORT[currency]} (اختياري)`}
+            className={inputCls}
+          />
         </div>
         <div>
           <label htmlFor={id("qty")} className="sr-only">الكمية</label>
