@@ -74,7 +74,7 @@ async function BasketView({ id }: { id: number }) {
         {b.is_open ? (
           <CloseBasket basketId={b.id} summary={s} />
         ) : (
-          <Link href={`/baskets/${b.id}/sort`} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold-400 px-4 font-bold text-brand-900 hover:bg-gold-600 hover:text-white">
+          <Link href={`/baskets/${b.id}/sort`} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold-400 px-4 font-bold text-brand-900 shadow-sm shadow-gold-400/40 transition hover:-translate-y-0.5 hover:bg-gold-600">
             <PackageCheck className="h-5 w-5" aria-hidden="true" /> شاشة الفرز
           </Link>
         )}

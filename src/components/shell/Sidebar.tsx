@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { navFor } from "@/lib/nav";
 import { logout } from "@/app/actions/auth";
-import { WaslaMark } from "@/components/brand/WaslaMark";
+import { WaslaLogo } from "@/components/brand/WaslaLogo";
 
 export type ShellUser = { name: string; roleLabel: string; permissions: string[] };
 
@@ -18,13 +18,10 @@ export function Sidebar({ user, onNavigate }: { user: ShellUser; onNavigate?: ()
   const items = navFor(user.permissions);
 
   return (
-    <nav aria-label="القائمة الرئيسية" className="flex h-full flex-col bg-gradient-to-b from-brand-800 to-brand-900 text-white">
+    <nav aria-label="القائمة الرئيسية" className="flex h-full flex-col bg-brand-600 text-white">
       <div className="flex items-center gap-3 border-b border-white/10 px-5 py-5">
-        <WaslaMark light className="h-10 w-10" />
-        <div>
-          <p className="text-lg font-extrabold leading-tight">وصلة</p>
-          <p className="text-xs text-white/70">لوحة الإدارة</p>
-        </div>
+        <WaslaLogo light />
+        <p className="ms-auto rounded-full bg-white/15 px-2.5 py-1 text-xs font-bold text-white/90">لوحة الإدارة</p>
       </div>
 
       <ul className="flex-1 space-y-1 overflow-y-auto p-3">
@@ -37,7 +34,7 @@ export function Sidebar({ user, onNavigate }: { user: ShellUser; onNavigate?: ()
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-[0.95rem] font-semibold transition-colors ${
-                  active ? "bg-white/15 text-white" : "text-white/80 hover:bg-white/10 hover:text-white"
+                  active ? "bg-white/20 text-white shadow-[inset_-4px_0_0_#FFC933]" : "text-white/80 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 <Icon className={`h-5 w-5 shrink-0 ${active ? "text-gold-400" : ""}`} aria-hidden="true" />
