@@ -20,7 +20,7 @@ export function Sidebar({ user, onNavigate }: { user: ShellUser; onNavigate?: ()
   return (
     <nav aria-label="القائمة الرئيسية" className="flex h-full flex-col bg-brand-600 text-white">
       <div className="flex items-center gap-3 border-b border-white/10 px-5 py-5">
-        <WaslaLogo light className="h-11 w-auto" />
+        <WaslaLogo light />
         <p className="ms-auto rounded-full bg-white/15 px-2.5 py-1 text-xs font-bold text-white/90">لوحة الإدارة</p>
       </div>
 
@@ -34,7 +34,7 @@ export function Sidebar({ user, onNavigate }: { user: ShellUser; onNavigate?: ()
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-[0.95rem] font-semibold transition-colors ${
-                  active ? "bg-white/20 text-white" : "text-white/80 hover:bg-white/10 hover:text-white"
+                  active ? "bg-white/20 text-white shadow-[inset_-4px_0_0_#FFC933]" : "text-white/80 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 <Icon className={`h-5 w-5 shrink-0 ${active ? "text-gold-400" : ""}`} aria-hidden="true" />

@@ -17,7 +17,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center gap-3 text-white">
           <h1 className="sr-only">وصلة</h1>
-          <WaslaLogo light className="h-20 w-auto" />
+          <WaslaLogo light stacked />
           <p className="text-sm font-semibold text-white/80">لوحة الإدارة</p>
         </div>
 
